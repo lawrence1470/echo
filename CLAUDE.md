@@ -2,50 +2,52 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-## Commands
+## Project Overview
+
+A voice diary app where users record their thoughts by talking. The app captures voice recordings, transcribes them, and stores entries as a personal journal.
+
+## Development Commands
 
 ```bash
-# Install dependencies
-npm install
-
-# Start development server (opens options for iOS, Android, web)
-npx expo start
-
-# Platform-specific development
+npx expo start     # Start dev server
 npm run ios        # iOS simulator
 npm run android    # Android emulator
 npm run web        # Web browser
-
-# Linting
-npm run lint
-
-# Reset to blank project (moves starter code to app-example/)
-npm run reset-project
+npm run lint       # ESLint
 ```
 
 ## Architecture
 
-This is an Expo Router app using file-based routing with React Navigation.
+### Tech Stack
+- Expo SDK 54 / React Native 0.81 / React 19
+- Expo Router (file-based routing)
+- TypeScript with strict mode
+- Supabase (auth + database)
+- Sora font (Google Fonts)
 
-### Routing Structure
-- `app/_layout.tsx` - Root layout with ThemeProvider and Stack navigator
-- `app/(tabs)/` - Tab-based navigation group (Home, Explore tabs)
-- `app/modal.tsx` - Modal screen presented over tabs
-
-### Theming System
-The app uses a centralized theming approach:
-- `constants/theme.ts` - Color palette (light/dark) and platform-specific fonts
-- `hooks/use-color-scheme.ts` - Platform-aware color scheme detection (separate `.web.ts` implementation)
-- `hooks/use-theme-color.ts` - Hook for accessing theme colors with optional overrides
-
-### Themed Components
-- `ThemedText` - Text component with built-in theme support and typography variants (default, title, subtitle, link, defaultSemiBold)
-- `ThemedView` - View component with automatic background color theming
-- Both accept `lightColor`/`darkColor` props for per-instance overrides
-
-### Icon System
-- `IconSymbol` - Cross-platform icon component using SF Symbols (iOS) with Material Icons fallback (Android/web)
-- Icon names use SF Symbol naming convention; mappings defined in `components/ui/icon-symbol.tsx`
+### File-Based Routing
+```
+app/
+├── _layout.tsx    # Root layout with font loading
+└── index.tsx      # Home screen
+```
 
 ### Path Aliases
-Uses `@/*` alias mapping to project root (configured in tsconfig.json).
+```typescript
+import { Brand } from '@/constants/theme';
+import { supabase } from '@/lib/supabase';
+```
+
+### Design System
+Premium B&W light theme defined in `constants/theme.ts`:
+- **Font**: Sora (Regular, Medium, Semibold, Bold)
+- **Background**: White (`#FFFFFF`)
+- **Text**: Gray 800 (`#262626`)
+- **Accent**: Warm Gray (`#8A8A8A`)
+- **Cards**: Gray 50 (`#FAFAFA`) with Gray 200 borders
+
+Exports: `Colors`, `Brand`, `Typography`, `Spacing`, `BorderRadius`, `Shadows`
+
+### Supabase
+- Client configured in `lib/supabase.ts` with AsyncStorage persistence
+- Environment variables: `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_ANON_KEY`
