@@ -6,9 +6,13 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSharedValue, withSpring } from 'react-native-reanimated';
 import { Brand, Typography, Spacing, BorderRadius, Colors } from '@/constants/theme';
 import Orb from '@/components/Orb';
-import RecordToggle from '@/components/RecordToggle';
+import {
+  SpeechInput,
+  SpeechInputRecordButton,
+  SpeechInputCancelButton,
+  SpeechInputPreview,
+} from '@/components/SpeechInput';
 import SaveSuccessAnimation from '@/components/SaveSuccessAnimation';
-import ListeningBadge from '@/components/ListeningBadge';
 import MicrophonePermissionPrompt from '@/components/MicrophonePermissionPrompt';
 import { useAudioRecording } from '@/hooks/useAudioRecording';
 import { useMicrophonePermission } from '@/hooks/useMicrophonePermission';
@@ -45,6 +49,7 @@ export default function RecordScreen() {
     durationMillis,
     startRecording,
     stopRecording,
+    cancelRecording,
   } = useAudioRecording({
     onTranscriptionComplete: (text) => {
       console.log('📝 Transcription complete:', text.substring(0, 100));
@@ -202,25 +207,6 @@ export default function RecordScreen() {
     }
   };
 
-  // Handle record button press
-  const handleRecordPress = async () => {
-    console.log('🎤 handleRecordPress called, isRecording:', isRecording, 'isTranscribing:', isTranscribing);
-
-    if (isRecording) {
-      // Stop recording - this will trigger transcription
-      await stopRecording();
-    } else if (!isTranscribing) {
-      // Start recording
-      try {
-        await startRecording();
-      } catch (error: any) {
-        console.error('❌ Failed to start recording:', error);
-        Alert.alert('Recording Error', error.message || 'Failed to start recording');
-      }
-    }
-    // If transcribing, ignore the press
-  };
-
   // Show success animation fullscreen
   if (showSuccess) {
     return (
@@ -231,13 +217,6 @@ export default function RecordScreen() {
       />
     );
   }
-
-  // Determine status text for badge
-  const getStatusText = () => {
-    if (isTranscribing) return 'Transcribing...';
-    if (isRecording) return 'Recording...';
-    return '';
-  };
 
   return (
     <SafeAreaView style={styles.container}>
@@ -282,12 +261,6 @@ export default function RecordScreen() {
             <Orb intensity={intensity} size={250} isRecording={isRecording} />
           </View>
 
-          {/* Listening badge - shown while recording or transcribing */}
-          <ListeningBadge
-            visible={isRecording || isTranscribing}
-            subtitle={getStatusText()}
-          />
-
           {/* Microphone permission prompt - shown when permission not granted */}
           {!isGranted && !isChecking && (
             <MicrophonePermissionPrompt
@@ -306,21 +279,23 @@ export default function RecordScreen() {
           )}
         </View>
 
-        {/* Record Toggle - only show when permission granted */}
+        {/* Speech Input - only show when permission granted */}
         {isGranted && (
           <View style={styles.footer}>
-            <RecordToggle
+            <SpeechInput
               isRecording={isRecording}
-              duration={durationMillis}
-              onToggle={handleRecordPress}
-              disabled={isTranscribing}
-            />
-            {isTranscribing && (
-              <View style={styles.transcribingIndicator}>
-                <ActivityIndicator size="small" color={Brand.textMuted} />
-                <Text style={styles.transcribingText}>Processing audio...</Text>
+              isTranscribing={isTranscribing}
+              durationMillis={durationMillis}
+              onStart={startRecording}
+              onStop={stopRecording}
+              onCancel={cancelRecording}
+            >
+              <SpeechInputPreview />
+              <View style={styles.buttonRow}>
+                <SpeechInputCancelButton />
+                <SpeechInputRecordButton />
               </View>
-            )}
+            </SpeechInput>
           </View>
         )}
       </View>
@@ -426,15 +401,9 @@ const styles = StyleSheet.create({
     paddingBottom: Spacing['3xl'],
     zIndex: 10,
   },
-  transcribingIndicator: {
+  buttonRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.xs,
-    marginTop: Spacing.md,
-  },
-  transcribingText: {
-    fontFamily: Typography.family.regular,
-    fontSize: Typography.size.sm,
-    color: Brand.textMuted,
+    gap: Spacing.lg,
   },
 });
