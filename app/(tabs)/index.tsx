@@ -17,7 +17,7 @@ import Animated, {
   WithSpringConfig,
 } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
-import { Brand, Typography, Spacing, BorderRadius } from '@/constants/theme';
+import { Brand, Typography, Spacing, BorderRadius, Colors } from '@/constants/theme';
 import { supabase } from '@/lib/supabase';
 import { useFocusEffect } from '@react-navigation/native';
 import Orb from '@/components/Orb';
@@ -521,7 +521,7 @@ const styles = StyleSheet.create({
   title: {
     fontFamily: Typography.family.bold,
     fontSize: Typography.size['2xl'],
-    color: Brand.text,
+    color: Colors.gray[900], // anti-flash-white for emphasis
   },
   yearContainer: {
     height: 32,

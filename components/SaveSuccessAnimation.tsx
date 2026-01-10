@@ -3,12 +3,12 @@ import { AnimatePresence, MotiText, MotiView } from "moti";
 import * as React from "react";
 import { useEffect, useState } from "react";
 import { Dimensions, StyleSheet, View } from "react-native";
-import { Brand, Typography } from "@/constants/theme";
+import { Brand, Typography, Colors } from "@/constants/theme";
 
 const { width } = Dimensions.get("screen");
 
 const _size = width * 0.4;
-const _color = "#262626"; // Gray-800 to match Brand.text
+const _color = Colors.gray[200]; // night-rider #2E2E2E
 const _duration = 300;
 const _counterSize = 72;
 

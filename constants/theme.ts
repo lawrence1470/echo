@@ -1,6 +1,15 @@
 /**
- * Echo Design System
- * Premium B&W dark theme with Urbanist typography
+ * MONOCHROMIA Design System
+ * Minimalist monochromatic dark theme with Urbanist typography
+ *
+ * Palette Reference:
+ * - black: #000000
+ * - chinese-black: #141414
+ * - eerie-black: #1B1B1B
+ * - night-rider: #2E2E2E
+ * - chinese-white: #E1E1E1
+ * - anti-flash-white: #F3F3F3
+ * - white: #FFFFFF
  */
 
 export const Colors = {
@@ -8,22 +17,22 @@ export const Colors = {
   black: '#000000',
   white: '#FFFFFF',
 
-  // Grays (dark mode optimized)
+  // MONOCHROMIA Grays (dark mode optimized)
   gray: {
-    50: '#171717',   // Darkest - card backgrounds
-    100: '#1C1C1C',  // Subtle backgrounds
-    200: '#262626',  // Borders, dividers
-    300: '#404040',  // Disabled states
-    400: '#525252',  // Placeholder text
-    500: '#737373',  // Muted text
-    600: '#A3A3A3',  // Secondary text
-    700: '#D4D4D4',  // Primary text
-    800: '#E5E5E5',  // Headlines
-    900: '#FAFAFA',  // High contrast
+    50: '#141414',   // chinese-black - card backgrounds
+    100: '#1B1B1B',  // eerie-black - subtle backgrounds
+    200: '#2E2E2E',  // night-rider - borders, dividers
+    300: '#4A4A4A',  // disabled states
+    400: '#6B6B6B',  // placeholder text
+    500: '#8C8C8C',  // muted text
+    600: '#ADADAD',  // secondary text
+    700: '#D4D4D4',  // body text
+    800: '#E1E1E1',  // chinese-white - headlines
+    900: '#F3F3F3',  // anti-flash-white - high contrast
   },
 
-  // Accent
-  accent: '#A3A3A3',
+  // Accent (monochromatic)
+  accent: '#E1E1E1',
 
   // Semantic (used sparingly)
   success: '#22C55E',
@@ -111,11 +120,11 @@ export const Spacing = {
 
 export const BorderRadius = {
   none: 0,
-  sm: 8,
-  md: 12,
-  lg: 16,
-  xl: 24,
-  full: 9999,
+  sm: 5,      // MONOCHROMIA: 5px
+  md: 8,      // MONOCHROMIA: 8px
+  lg: 8,      // Consolidated to 8px
+  xl: 12,     // Slightly larger for special elements
+  full: 9999, // Pills, circles
 } as const;
 
 export const Shadows = {

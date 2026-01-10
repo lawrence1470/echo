@@ -9,7 +9,7 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
-import { Typography } from '@/constants/theme';
+import { Typography, Colors } from '@/constants/theme';
 
 type ViewToggleProps = {
   onValueChange: (value: 'week' | 'month') => void;
@@ -89,14 +89,14 @@ export function ViewToggle({
   // Week text color animation
   const weekTextStyle = useAnimatedStyle(() => {
     return {
-      color: interpolateColor(bgAnimation.value, [0, 1], ['#FFFFFF', '#666666']),
+      color: interpolateColor(bgAnimation.value, [0, 1], [Colors.white, Colors.gray[400]]),
     };
   });
 
   // Month text color animation
   const monthTextStyle = useAnimatedStyle(() => {
     return {
-      color: interpolateColor(bgAnimation.value, [0, 1], ['#666666', '#FFFFFF']),
+      color: interpolateColor(bgAnimation.value, [0, 1], [Colors.gray[400], Colors.white]),
     };
   });
 
@@ -123,7 +123,7 @@ export function ViewToggle({
 const styles = StyleSheet.create({
   container: {
     flexDirection: 'row',
-    backgroundColor: '#E5E5E5',
+    backgroundColor: Colors.gray[800],
     borderRadius: PILL_HEIGHT / 2 + PADDING,
     padding: PADDING,
     position: 'relative',
@@ -136,7 +136,7 @@ const styles = StyleSheet.create({
     top: PADDING,
     left: PADDING,
     height: PILL_HEIGHT,
-    backgroundColor: '#333333',
+    backgroundColor: Colors.gray[200],
     borderRadius: PILL_HEIGHT / 2,
   },
   labelContainer: {

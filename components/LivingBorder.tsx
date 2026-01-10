@@ -85,8 +85,8 @@ void main() {
 
   float alpha = line + glow;
 
-  // Color - matches Brand.border gray
-  vec3 color = vec3(0.15); // #262626 approximate
+  // Color - MONOCHROMIA night-rider (#2E2E2E)
+  vec3 color = vec3(0.18); // #2E2E2E
 
   // Subtle brightness variation along the line
   float brightness = 0.85 + 0.15 * sin(x * 6.0 + time * 0.5);

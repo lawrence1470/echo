@@ -1,7 +1,7 @@
 import { TouchableOpacity, View, Text, StyleSheet } from 'react-native';
 import Animated, { useAnimatedStyle, withTiming, Easing } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
-import { Brand, Typography, Spacing, Shadows } from '@/constants/theme';
+import { Brand, Typography, Spacing, Shadows, Colors } from '@/constants/theme';
 
 const PILL_WIDTH = 88;
 const PILL_HEIGHT = 44;
@@ -83,7 +83,7 @@ const styles = StyleSheet.create({
   timer: {
     fontFamily: Typography.family.semibold,
     fontSize: Typography.size['2xl'],
-    color: Brand.textMuted,
+    color: Colors.gray[900], // anti-flash-white for emphasis
   },
   label: {
     fontFamily: Typography.family.regular,
@@ -95,7 +95,7 @@ const styles = StyleSheet.create({
     width: PILL_WIDTH,
     height: PILL_HEIGHT,
     borderRadius: PILL_HEIGHT / 2,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: Colors.white,
     padding: PADDING,
     justifyContent: 'center',
     ...Shadows.md,
@@ -107,12 +107,12 @@ const styles = StyleSheet.create({
     width: DOT_SIZE,
     height: DOT_SIZE,
     borderRadius: DOT_SIZE / 2,
-    backgroundColor: '#EF4444',
+    backgroundColor: Colors.error,
   },
   pillDisabled: {
     opacity: 0.5,
   },
   dotDisabled: {
-    backgroundColor: '#9CA3AF',
+    backgroundColor: Colors.gray[500],
   },
 });

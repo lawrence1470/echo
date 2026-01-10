@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import { Typography, Spacing, BorderRadius } from '@/constants/theme';
+import { Typography, Spacing, BorderRadius, Colors } from '@/constants/theme';
 
 type StreakChipProps = {
   streak: number;
@@ -22,7 +22,7 @@ export function StreakChip({ streak }: StreakChipProps) {
 
 const styles = StyleSheet.create({
   container: {
-    backgroundColor: '#333333',
+    backgroundColor: Colors.gray[200],
     paddingHorizontal: Spacing.sm,
     paddingVertical: Spacing.xs,
     borderRadius: BorderRadius.full,
@@ -30,6 +30,6 @@ const styles = StyleSheet.create({
   label: {
     fontFamily: Typography.family.medium,
     fontSize: Typography.size.xs,
-    color: '#FFFFFF',
+    color: Colors.white,
   },
 });

@@ -85,8 +85,8 @@ void main() {
 
   float alpha = ring + glow;
 
-  // Single dark gray color - matches Brand.text (#262626)
-  vec3 color = vec3(0.15);
+  // MONOCHROMIA night-rider (#2E2E2E)
+  vec3 color = vec3(0.18);
 
   // Subtle brightness variation for dimension
   float brightnessVar = 0.92 + 0.08 * sin(angle * 2.0 + uTime * 0.2);

@@ -1,14 +1,9 @@
-import { useState, useMemo, useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, Pressable, Alert, ActivityIndicator, TextInput, KeyboardAvoidingView, Platform, ScrollView, Keyboard } from 'react-native';
+import { useState } from 'react';
+import { View, Text, StyleSheet, Pressable, Alert, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import Animated, {
-  useSharedValue,
-  useAnimatedStyle,
-  withSpring,
-  interpolate,
-} from 'react-native-reanimated';
+import { useSharedValue, withSpring } from 'react-native-reanimated';
 import { Brand, Typography, Spacing, BorderRadius, Colors } from '@/constants/theme';
 import Orb from '@/components/Orb';
 import RecordToggle from '@/components/RecordToggle';
@@ -23,7 +18,7 @@ const SUPABASE_URL = process.env.EXPO_PUBLIC_SUPABASE_URL;
 
 export default function RecordScreen() {
   const router = useRouter();
-  const [selectedCategory, setSelectedCategory] = useState('My Thoughts');
+  const [selectedCategory] = useState('My Thoughts');
   const [isSaving, setIsSaving] = useState(false);
   const [showSuccess, setShowSuccess] = useState(false);
   const [savedStreak, setSavedStreak] = useState(0);
@@ -37,13 +32,8 @@ export default function RecordScreen() {
     openSettings,
   } = useMicrophonePermission();
 
-  // Track segments for multi-recording support
-  const [segments, setSegments] = useState<string[]>([]);
-  const [editableText, setEditableText] = useState('');
-  const scrollViewRef = useRef<ScrollView>(null);
-
-  // Visual separator for combining segments
-  const SEPARATOR = '\n───────────────\n';
+  // Track transcription text
+  const [transcription, setTranscription] = useState('');
 
   // Shared value for orb intensity (updated from audio level)
   const intensity = useSharedValue(0);
@@ -53,17 +43,14 @@ export default function RecordScreen() {
     isRecording,
     isTranscribing,
     durationMillis,
-    audioLevel,
     startRecording,
     stopRecording,
-    cancelRecording,
   } = useAudioRecording({
     onTranscriptionComplete: (text) => {
       console.log('📝 Transcription complete:', text.substring(0, 100));
       if (text.trim()) {
-        const newSegments = [...segments, text.trim()];
-        setSegments(newSegments);
-        setEditableText(newSegments.join(SEPARATOR));
+        // Append new transcription with separator if we already have content
+        setTranscription(prev => prev ? `${prev}\n\n${text.trim()}` : text.trim());
       }
     },
     onAudioLevel: (level) => {
@@ -81,47 +68,7 @@ export default function RecordScreen() {
   });
 
   // Check if we have any content
-  const hasContent = segments.length > 0 || editableText.trim().length > 0;
-
-  // Animation values for transition
-  const transitionProgress = useSharedValue(0); // 0 = large orb, 1 = small orb + text
-  const hadContentRef = useRef(false);
-
-  // Trigger animation when transitioning from no-content to has-content
-  useEffect(() => {
-    if (hasContent && !hadContentRef.current) {
-      // First transcription just arrived - animate!
-      transitionProgress.value = withSpring(1, {
-        damping: 20,
-        stiffness: 300, // Snappy spring
-      });
-    } else if (!hasContent && hadContentRef.current) {
-      // Content cleared - reset (instant)
-      transitionProgress.value = 0;
-    }
-    hadContentRef.current = hasContent;
-  }, [hasContent]);
-
-  // Animated style for the orb container (handles size + position)
-  // Using height animation instead of scale to affect actual layout
-  const animatedOrbStyle = useAnimatedStyle(() => {
-    const size = interpolate(transitionProgress.value, [0, 1], [250, 100]);
-    const height = interpolate(transitionProgress.value, [0, 1], [280, 120]);
-
-    return {
-      height,
-      transform: [{ scale: size / 250 }],
-    };
-  });
-
-  // Animated style for text box (fade in)
-  const animatedTextStyle = useAnimatedStyle(() => {
-    const opacity = interpolate(transitionProgress.value, [0.3, 1], [0, 1]);
-
-    return {
-      opacity,
-    };
-  });
+  const hasContent = transcription.trim().length > 0;
 
   // Calculate streak from diary entries
   const calculateStreak = async (userId: string): Promise<number> => {
@@ -195,9 +142,9 @@ export default function RecordScreen() {
 
   // Save the final entry to database
   const saveEntry = async () => {
-    const textToSave = editableText.trim();
+    const textToSave = transcription.trim();
     if (!textToSave) {
-      Alert.alert('Nothing to save', 'Please record or type something first.');
+      Alert.alert('Nothing to save', 'Please record something first.');
       return;
     }
 
@@ -255,21 +202,6 @@ export default function RecordScreen() {
     }
   };
 
-  // Discard the last segment only
-  const discardLastSegment = () => {
-    if (segments.length === 0) return;
-
-    const newSegments = segments.slice(0, -1);
-    setSegments(newSegments);
-    setEditableText(newSegments.join(SEPARATOR));
-  };
-
-  // Clear everything and start fresh
-  const clearAll = () => {
-    setSegments([]);
-    setEditableText('');
-  };
-
   // Handle record button press
   const handleRecordPress = async () => {
     console.log('🎤 handleRecordPress called, isRecording:', isRecording, 'isTranscribing:', isTranscribing);
@@ -278,8 +210,7 @@ export default function RecordScreen() {
       // Stop recording - this will trigger transcription
       await stopRecording();
     } else if (!isTranscribing) {
-      // Start recording - dismiss keyboard first
-      Keyboard.dismiss();
+      // Start recording
       try {
         await startRecording();
       } catch (error: any) {
@@ -310,11 +241,7 @@ export default function RecordScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <KeyboardAvoidingView
-        style={styles.keyboardView}
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 20}
-      >
+      <View style={styles.mainContent}>
         {/* Header */}
         <View style={styles.header}>
           <Pressable onPress={() => router.back()} style={styles.closeButton}>
@@ -348,19 +275,12 @@ export default function RecordScreen() {
           </Pressable>
         </View>
 
-        {/* Scrollable content area */}
-        <ScrollView
-          ref={scrollViewRef}
-          style={styles.scrollView}
-          contentContainerStyle={styles.scrollContent}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
-          keyboardDismissMode="interactive"
-        >
-          {/* Animated Orb - always rendered, animates between states */}
-          <Animated.View style={[styles.orbAnimatedContainer, animatedOrbStyle]} pointerEvents="none">
+        {/* Main content area */}
+        <View style={styles.contentArea}>
+          {/* Orb - always visible */}
+          <View style={styles.orbContainer} pointerEvents="none">
             <Orb intensity={intensity} size={250} isRecording={isRecording} />
-          </Animated.View>
+          </View>
 
           {/* Listening badge - shown while recording or transcribing */}
           <ListeningBadge
@@ -384,56 +304,7 @@ export default function RecordScreen() {
               <Text style={styles.subtitle}>Tap the button below to start recording</Text>
             </View>
           )}
-
-          {/* Text area - fades in when content exists */}
-          {hasContent && (
-            <Animated.View style={[styles.textAreaWrapper, animatedTextStyle]}>
-              <TextInput
-                style={styles.editableText}
-                value={editableText}
-                onChangeText={setEditableText}
-                multiline
-                placeholder="Your transcription will appear here..."
-                placeholderTextColor={Brand.textMuted}
-                textAlignVertical="top"
-                scrollEnabled={true}
-                editable={!isRecording && !isTranscribing}
-                onFocus={() => {
-                  // Scroll to show textbox when keyboard opens
-                  setTimeout(() => {
-                    scrollViewRef.current?.scrollToEnd({ animated: true });
-                  }, 300);
-                }}
-              />
-              {/* Action buttons below text */}
-              {!isRecording && !isTranscribing && (
-                <View style={styles.actionButtons}>
-                  <Pressable
-                    style={({ pressed }) => [styles.actionButton, pressed && styles.actionButtonPressed]}
-                    onPress={discardLastSegment}
-                    disabled={segments.length === 0}
-                  >
-                    <Ionicons name="arrow-undo" size={18} color={segments.length > 0 ? Brand.text : Brand.textMuted} />
-                    <Text style={[styles.actionButtonText, segments.length === 0 && styles.actionButtonTextDisabled]}>Undo</Text>
-                  </Pressable>
-
-                  <Pressable
-                    style={({ pressed }) => [styles.actionButton, styles.clearButton, pressed && styles.actionButtonPressed]}
-                    onPress={() => {
-                      Alert.alert('Clear All?', 'This will remove all your text.', [
-                        { text: 'Cancel', style: 'cancel' },
-                        { text: 'Clear', style: 'destructive', onPress: clearAll }
-                      ]);
-                    }}
-                  >
-                    <Ionicons name="trash-outline" size={18} color="#EF4444" />
-                    <Text style={[styles.actionButtonText, styles.clearButtonText]}>Clear</Text>
-                  </Pressable>
-                </View>
-              )}
-            </Animated.View>
-          )}
-        </ScrollView>
+        </View>
 
         {/* Record Toggle - only show when permission granted */}
         {isGranted && (
@@ -452,7 +323,7 @@ export default function RecordScreen() {
             )}
           </View>
         )}
-      </KeyboardAvoidingView>
+      </View>
     </SafeAreaView>
   );
 }
@@ -461,10 +332,8 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: Brand.background,
-    zIndex: 1000,
-    elevation: 1000,
   },
-  keyboardView: {
+  mainContent: {
     flex: 1,
   },
   header: {
@@ -523,35 +392,16 @@ const styles = StyleSheet.create({
     fontSize: Typography.size.sm,
     color: Brand.text,
   },
-  scrollView: {
+  contentArea: {
     flex: 1,
-  },
-  scrollContent: {
-    paddingHorizontal: Spacing.lg,
-    paddingBottom: Spacing.lg,
-    alignItems: 'center',
-  },
-  orbAnimatedContainer: {
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: Spacing.lg,
+    paddingHorizontal: Spacing.lg,
+  },
+  orbContainer: {
+    alignItems: 'center',
+    justifyContent: 'center',
     marginBottom: Spacing.lg,
-  },
-  textAreaWrapper: {
-    width: '100%',
-  },
-  editableText: {
-    minHeight: 100,
-    maxHeight: 200,
-    fontFamily: Typography.family.regular,
-    fontSize: Typography.size.base,
-    color: Brand.text,
-    lineHeight: 24,
-    padding: Spacing.md,
-    backgroundColor: Brand.card,
-    borderRadius: BorderRadius.lg,
-    borderWidth: 1,
-    borderColor: Brand.border,
   },
   promptContainer: {
     alignItems: 'center',
@@ -560,7 +410,7 @@ const styles = StyleSheet.create({
   prompt: {
     fontFamily: Typography.family.bold,
     fontSize: Typography.size['2xl'],
-    color: Brand.text,
+    color: Colors.gray[900], // anti-flash-white for emphasis
     textAlign: 'center',
   },
   subtitle: {
@@ -569,38 +419,6 @@ const styles = StyleSheet.create({
     color: Brand.textMuted,
     marginTop: Spacing.sm,
     textAlign: 'center',
-  },
-  actionButtons: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    gap: Spacing.md,
-    marginTop: Spacing.md,
-  },
-  actionButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.xs,
-    paddingVertical: Spacing.sm,
-    paddingHorizontal: Spacing.md,
-    borderRadius: BorderRadius.full,
-    backgroundColor: Brand.card,
-    borderWidth: 1,
-    borderColor: Brand.border,
-  },
-  actionButtonPressed: {
-    backgroundColor: Colors.gray[100],
-  },
-  actionButtonText: {
-    fontFamily: Typography.family.medium,
-    fontSize: Typography.size.sm,
-    color: Brand.text,
-  },
-  actionButtonTextDisabled: {
-    color: Brand.textMuted,
-  },
-  clearButton: {},
-  clearButtonText: {
-    color: '#EF4444',
   },
   footer: {
     alignItems: 'center',

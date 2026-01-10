@@ -10,7 +10,7 @@ import Animated, {
   Easing,
   interpolate,
 } from 'react-native-reanimated';
-import { Brand, Typography, Spacing, BorderRadius } from '@/constants/theme';
+import { Brand, Typography, Spacing, BorderRadius, Colors } from '@/constants/theme';
 
 interface ListeningBadgeProps {
   visible: boolean;
@@ -137,7 +137,7 @@ const styles = StyleSheet.create({
   text: {
     fontFamily: Typography.family.medium,
     fontSize: Typography.size.sm,
-    color: Brand.text,
+    color: Colors.gray[900], // anti-flash-white for emphasis
   },
   subtitle: {
     fontFamily: Typography.family.regular,
@@ -153,6 +153,6 @@ const styles = StyleSheet.create({
   dot: {
     fontFamily: Typography.family.medium,
     fontSize: Typography.size.sm,
-    color: Brand.text,
+    color: Colors.gray[900], // anti-flash-white for emphasis
   },
 });

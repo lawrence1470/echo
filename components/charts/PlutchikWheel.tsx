@@ -3,16 +3,16 @@ import { View, Text, StyleSheet } from 'react-native';
 import Svg, { Path, G, Circle, Line } from 'react-native-svg';
 import { Colors, Typography, Spacing, Brand } from '@/constants/theme';
 
-// Plutchik's 8 primary emotions with muted, sophisticated colors
+// Plutchik's 8 primary emotions - MONOCHROMIA grayscale palette
 const EMOTIONS = [
-  { key: 'joy', label: 'Joy', color: '#A3A3A3' },           // Warm gray
-  { key: 'trust', label: 'Trust', color: '#9CA3AF' },       // Cool gray
-  { key: 'fear', label: 'Fear', color: '#6B7280' },         // Medium gray
-  { key: 'surprise', label: 'Surprise', color: '#78716C' }, // Stone
-  { key: 'sadness', label: 'Sadness', color: '#525252' },   // Dark gray
-  { key: 'disgust', label: 'Disgust', color: '#737373' },   // Neutral gray
-  { key: 'anger', label: 'Anger', color: '#404040' },       // Charcoal
-  { key: 'anticipation', label: 'Anticipation', color: '#8B8B8B' }, // Silver
+  { key: 'joy', label: 'Joy', color: Colors.gray[600] },           // #ADADAD - secondary
+  { key: 'trust', label: 'Trust', color: Colors.gray[700] },       // #D4D4D4 - body
+  { key: 'fear', label: 'Fear', color: Colors.gray[400] },         // #6B6B6B - placeholder
+  { key: 'surprise', label: 'Surprise', color: Colors.gray[500] }, // #8C8C8C - muted
+  { key: 'sadness', label: 'Sadness', color: Colors.gray[300] },   // #4A4A4A - disabled
+  { key: 'disgust', label: 'Disgust', color: Colors.gray[500] },   // #8C8C8C - muted
+  { key: 'anger', label: 'Anger', color: Colors.gray[200] },       // #2E2E2E - night-rider
+  { key: 'anticipation', label: 'Anticipation', color: Colors.gray[600] }, // #ADADAD - secondary
 ];
 
 export interface EmotionDistribution {
