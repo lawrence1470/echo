@@ -180,7 +180,7 @@ const styles = StyleSheet.create({
   errorText: {
     fontFamily: Typography.family.regular,
     fontSize: Typography.size.xs,
-    color: Colors.red?.[500] || '#ef4444',
+    color: Colors.error,
     textAlign: 'center',
     marginTop: Spacing.sm,
   },

@@ -1,50 +1,55 @@
-# Welcome to your Expo app 👋
+# Echo - Voice Diary
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+A voice diary app where users record their thoughts by talking. The app captures voice recordings, transcribes them, and stores entries as a personal journal.
 
-## Get started
-
-1. Install dependencies
-
-   ```bash
-   npm install
-   ```
-
-2. Start the app
-
-   ```bash
-   npx expo start
-   ```
-
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
+## Getting Started
 
 ```bash
-npm run reset-project
+npm install
+npx expo start
 ```
 
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
+## Build Profiles
 
-## Learn more
+| Profile | Bundle ID | App Name | Purpose |
+|---------|-----------|----------|---------|
+| `development` | `com.echologs.echo.dev` | Echo Dev | Local development with dev client |
+| `preview` | `com.echologs.echo.beta` | Echo Beta | TestFlight testing |
+| `production` | `com.echologs.echo` | Echo | App Store release |
 
-To learn more about developing your project with Expo, look at the following resources:
+All three apps can be installed side by side on the same device.
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+### Build Commands
 
-## Join the community
+```bash
+# Development build (dev client)
+eas build --profile development --platform ios
 
-Join our community of developers creating universal apps.
+# Preview build (TestFlight)
+eas build --profile preview --platform ios
+eas submit --platform ios --profile preview --latest
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+# Production build (App Store)
+eas build --profile production --platform ios
+eas submit --platform ios --profile production --latest
+```
+
+## Tech Stack
+
+- Expo SDK 54 / React Native 0.81 / React 19
+- Expo Router (file-based routing)
+- TypeScript with strict mode
+- Supabase (auth + database)
+- Sora font (Google Fonts)
+
+## Project Structure
+
+```
+app/           # File-based routing
+components/    # Reusable UI components
+constants/     # Theme, colors, typography
+contexts/      # React contexts
+hooks/         # Custom hooks
+lib/           # Supabase client, utilities
+types/         # TypeScript types
+```

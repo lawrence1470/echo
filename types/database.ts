@@ -45,14 +45,14 @@ export type Database = {
           created_at: string | null
           duration_ms: number | null
           id: string
+          sentiment_analysis_method: string | null
+          sentiment_analyzed_at: string | null
+          sentiment_emotions: Json | null
+          sentiment_label: string | null
+          sentiment_score: number | null
           title: string | null
           transcription: string | null
           user_id: string | null
-          sentiment_score: number | null
-          sentiment_label: string | null
-          sentiment_emotions: Json | null
-          sentiment_analysis_method: string | null
-          sentiment_analyzed_at: string | null
         }
         Insert: {
           audio_path?: string | null
@@ -60,14 +60,14 @@ export type Database = {
           created_at?: string | null
           duration_ms?: number | null
           id?: string
+          sentiment_analysis_method?: string | null
+          sentiment_analyzed_at?: string | null
+          sentiment_emotions?: Json | null
+          sentiment_label?: string | null
+          sentiment_score?: number | null
           title?: string | null
           transcription?: string | null
           user_id?: string | null
-          sentiment_score?: number | null
-          sentiment_label?: string | null
-          sentiment_emotions?: Json | null
-          sentiment_analysis_method?: string | null
-          sentiment_analyzed_at?: string | null
         }
         Update: {
           audio_path?: string | null
@@ -75,16 +75,108 @@ export type Database = {
           created_at?: string | null
           duration_ms?: number | null
           id?: string
+          sentiment_analysis_method?: string | null
+          sentiment_analyzed_at?: string | null
+          sentiment_emotions?: Json | null
+          sentiment_label?: string | null
+          sentiment_score?: number | null
           title?: string | null
           transcription?: string | null
           user_id?: string | null
-          sentiment_score?: number | null
-          sentiment_label?: string | null
-          sentiment_emotions?: Json | null
-          sentiment_analysis_method?: string | null
-          sentiment_analyzed_at?: string | null
         }
         Relationships: []
+      }
+      entry_personality_analysis: {
+        Row: {
+          agreeableness_confidence: number | null
+          agreeableness_direction: string | null
+          agreeableness_evidence: string | null
+          analysis_version: string | null
+          analyzed_at: string | null
+          conscientiousness_confidence: number | null
+          conscientiousness_direction: string | null
+          conscientiousness_evidence: string | null
+          coping_patterns: string[] | null
+          entry_id: string | null
+          extraversion_confidence: number | null
+          extraversion_direction: string | null
+          extraversion_evidence: string | null
+          id: string
+          neuroticism_confidence: number | null
+          neuroticism_direction: string | null
+          neuroticism_evidence: string | null
+          openness_confidence: number | null
+          openness_direction: string | null
+          openness_evidence: string | null
+          prompt_version: string | null
+          topics: string[] | null
+          user_id: string
+          values_expressed: string[] | null
+          word_count: number | null
+        }
+        Insert: {
+          agreeableness_confidence?: number | null
+          agreeableness_direction?: string | null
+          agreeableness_evidence?: string | null
+          analysis_version?: string | null
+          analyzed_at?: string | null
+          conscientiousness_confidence?: number | null
+          conscientiousness_direction?: string | null
+          conscientiousness_evidence?: string | null
+          coping_patterns?: string[] | null
+          entry_id?: string | null
+          extraversion_confidence?: number | null
+          extraversion_direction?: string | null
+          extraversion_evidence?: string | null
+          id?: string
+          neuroticism_confidence?: number | null
+          neuroticism_direction?: string | null
+          neuroticism_evidence?: string | null
+          openness_confidence?: number | null
+          openness_direction?: string | null
+          openness_evidence?: string | null
+          prompt_version?: string | null
+          topics?: string[] | null
+          user_id: string
+          values_expressed?: string[] | null
+          word_count?: number | null
+        }
+        Update: {
+          agreeableness_confidence?: number | null
+          agreeableness_direction?: string | null
+          agreeableness_evidence?: string | null
+          analysis_version?: string | null
+          analyzed_at?: string | null
+          conscientiousness_confidence?: number | null
+          conscientiousness_direction?: string | null
+          conscientiousness_evidence?: string | null
+          coping_patterns?: string[] | null
+          entry_id?: string | null
+          extraversion_confidence?: number | null
+          extraversion_direction?: string | null
+          extraversion_evidence?: string | null
+          id?: string
+          neuroticism_confidence?: number | null
+          neuroticism_direction?: string | null
+          neuroticism_evidence?: string | null
+          openness_confidence?: number | null
+          openness_direction?: string | null
+          openness_evidence?: string | null
+          prompt_version?: string | null
+          topics?: string[] | null
+          user_id?: string
+          values_expressed?: string[] | null
+          word_count?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "entry_personality_analysis_entry_id_fkey"
+            columns: ["entry_id"]
+            isOneToOne: true
+            referencedRelation: "diary_entries"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       otp_codes: {
         Row: {
@@ -113,51 +205,276 @@ export type Database = {
         }
         Relationships: []
       }
-      user_insights: {
+      personality_portraits: {
         Row: {
+          agreeableness_confidence: number | null
+          agreeableness_description: string | null
+          agreeableness_score: number | null
+          agreeableness_signal_count: number | null
+          agreeableness_variance: number | null
+          conscientiousness_confidence: number | null
+          conscientiousness_description: string | null
+          conscientiousness_score: number | null
+          conscientiousness_signal_count: number | null
+          conscientiousness_variance: number | null
+          coping_patterns: string[] | null
+          coverage_gaps: Json | null
+          created_at: string | null
+          extraversion_confidence: number | null
+          extraversion_description: string | null
+          extraversion_score: number | null
+          extraversion_signal_count: number | null
+          extraversion_variance: number | null
+          feedback_given_at: string | null
           id: string
+          last_entry_analyzed_at: string | null
+          neuroticism_confidence: number | null
+          neuroticism_description: string | null
+          neuroticism_score: number | null
+          neuroticism_signal_count: number | null
+          neuroticism_variance: number | null
+          openness_confidence: number | null
+          openness_description: string | null
+          openness_score: number | null
+          openness_signal_count: number | null
+          openness_variance: number | null
+          top_values: string[] | null
+          topics_covered: string[] | null
+          total_entries_analyzed: number | null
+          updated_at: string | null
+          user_accuracy_rating: string | null
           user_id: string
-          insight_text: string
-          entry_count: number
-          dominant_sentiment: string | null
-          dominant_emotions: string[] | null
-          period_start: string
-          period_end: string
-          generated_at: string
-          updated_at: string
         }
         Insert: {
+          agreeableness_confidence?: number | null
+          agreeableness_description?: string | null
+          agreeableness_score?: number | null
+          agreeableness_signal_count?: number | null
+          agreeableness_variance?: number | null
+          conscientiousness_confidence?: number | null
+          conscientiousness_description?: string | null
+          conscientiousness_score?: number | null
+          conscientiousness_signal_count?: number | null
+          conscientiousness_variance?: number | null
+          coping_patterns?: string[] | null
+          coverage_gaps?: Json | null
+          created_at?: string | null
+          extraversion_confidence?: number | null
+          extraversion_description?: string | null
+          extraversion_score?: number | null
+          extraversion_signal_count?: number | null
+          extraversion_variance?: number | null
+          feedback_given_at?: string | null
           id?: string
+          last_entry_analyzed_at?: string | null
+          neuroticism_confidence?: number | null
+          neuroticism_description?: string | null
+          neuroticism_score?: number | null
+          neuroticism_signal_count?: number | null
+          neuroticism_variance?: number | null
+          openness_confidence?: number | null
+          openness_description?: string | null
+          openness_score?: number | null
+          openness_signal_count?: number | null
+          openness_variance?: number | null
+          top_values?: string[] | null
+          topics_covered?: string[] | null
+          total_entries_analyzed?: number | null
+          updated_at?: string | null
+          user_accuracy_rating?: string | null
           user_id: string
-          insight_text: string
-          entry_count?: number
-          dominant_sentiment?: string | null
-          dominant_emotions?: string[] | null
-          period_start: string
-          period_end: string
-          generated_at?: string
-          updated_at?: string
         }
         Update: {
+          agreeableness_confidence?: number | null
+          agreeableness_description?: string | null
+          agreeableness_score?: number | null
+          agreeableness_signal_count?: number | null
+          agreeableness_variance?: number | null
+          conscientiousness_confidence?: number | null
+          conscientiousness_description?: string | null
+          conscientiousness_score?: number | null
+          conscientiousness_signal_count?: number | null
+          conscientiousness_variance?: number | null
+          coping_patterns?: string[] | null
+          coverage_gaps?: Json | null
+          created_at?: string | null
+          extraversion_confidence?: number | null
+          extraversion_description?: string | null
+          extraversion_score?: number | null
+          extraversion_signal_count?: number | null
+          extraversion_variance?: number | null
+          feedback_given_at?: string | null
           id?: string
+          last_entry_analyzed_at?: string | null
+          neuroticism_confidence?: number | null
+          neuroticism_description?: string | null
+          neuroticism_score?: number | null
+          neuroticism_signal_count?: number | null
+          neuroticism_variance?: number | null
+          openness_confidence?: number | null
+          openness_description?: string | null
+          openness_score?: number | null
+          openness_signal_count?: number | null
+          openness_variance?: number | null
+          top_values?: string[] | null
+          topics_covered?: string[] | null
+          total_entries_analyzed?: number | null
+          updated_at?: string | null
+          user_accuracy_rating?: string | null
           user_id?: string
-          insight_text?: string
-          entry_count?: number
-          dominant_sentiment?: string | null
+        }
+        Relationships: []
+      }
+      topic_coverage: {
+        Row: {
+          entry_count: number | null
+          id: string
+          last_entry_at: string | null
+          topic: string
+          user_id: string
+        }
+        Insert: {
+          entry_count?: number | null
+          id?: string
+          last_entry_at?: string | null
+          topic: string
+          user_id: string
+        }
+        Update: {
+          entry_count?: number | null
+          id?: string
+          last_entry_at?: string | null
+          topic?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      transcription_usage: {
+        Row: {
+          audio_duration_ms: number
+          billable_duration_ms: number | null
+          created_at: string
+          diary_entry_id: string | null
+          ended_at: string | null
+          error: string | null
+          estimated_cost_cents: number | null
+          id: string
+          language_code: string | null
+          model: string
+          provider: string
+          session_id: string | null
+          started_at: string
+          user_id: string
+        }
+        Insert: {
+          audio_duration_ms: number
+          billable_duration_ms?: number | null
+          created_at?: string
+          diary_entry_id?: string | null
+          ended_at?: string | null
+          error?: string | null
+          estimated_cost_cents?: number | null
+          id?: string
+          language_code?: string | null
+          model?: string
+          provider?: string
+          session_id?: string | null
+          started_at?: string
+          user_id: string
+        }
+        Update: {
+          audio_duration_ms?: number
+          billable_duration_ms?: number | null
+          created_at?: string
+          diary_entry_id?: string | null
+          ended_at?: string | null
+          error?: string | null
+          estimated_cost_cents?: number | null
+          id?: string
+          language_code?: string | null
+          model?: string
+          provider?: string
+          session_id?: string | null
+          started_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "transcription_usage_diary_entry_id_fkey"
+            columns: ["diary_entry_id"]
+            isOneToOne: false
+            referencedRelation: "diary_entries"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      user_insights: {
+        Row: {
+          dominant_emotions: string[] | null
+          dominant_sentiment: string | null
+          entry_count: number
+          generated_at: string
+          id: string
+          insight_text: string
+          period_end: string
+          period_start: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
           dominant_emotions?: string[] | null
-          period_start?: string
-          period_end?: string
+          dominant_sentiment?: string | null
+          entry_count?: number
           generated_at?: string
+          id?: string
+          insight_text: string
+          period_end: string
+          period_start: string
           updated_at?: string
+          user_id: string
+        }
+        Update: {
+          dominant_emotions?: string[] | null
+          dominant_sentiment?: string | null
+          entry_count?: number
+          generated_at?: string
+          id?: string
+          insight_text?: string
+          period_end?: string
+          period_start?: string
+          updated_at?: string
+          user_id?: string
         }
         Relationships: []
       }
     }
     Views: {
-      [_ in never]: never
+      monthly_transcription_summary: {
+        Row: {
+          avg_session_seconds: number | null
+          estimated_cost_usd: number | null
+          month: string | null
+          session_count: number | null
+          total_hours: number | null
+          total_minutes: number | null
+          user_id: string | null
+        }
+        Relationships: []
+      }
     }
     Functions: {
-      [_ in never]: never
+      get_emotion_distribution: {
+        Args: { p_end_date?: string; p_start_date?: string; p_user_id: string }
+        Returns: Json
+      }
+      get_emotion_quadrant_data: {
+        Args: { p_period?: string; p_user_id: string }
+        Returns: Json
+      }
+      get_mood_calendar_data: {
+        Args: { p_end_date: string; p_start_date: string; p_user_id: string }
+        Returns: Json
+      }
     }
     Enums: {
       [_ in never]: never
@@ -291,12 +608,22 @@ export const Constants = {
   },
 } as const
 
-// Helper types for easier usage
+// ============================================================================
+// Helper Types for Easier Usage
+// ============================================================================
+
 export type DiaryEntry = Tables<'diary_entries'>
 export type Category = Tables<'categories'>
 export type UserInsight = Tables<'user_insights'>
+export type EntryPersonalityAnalysisRow = Tables<'entry_personality_analysis'>
+export type PersonalityPortraitRow = Tables<'personality_portraits'>
+export type TopicCoverageRow = Tables<'topic_coverage'>
+export type TranscriptionUsage = Tables<'transcription_usage'>
 
-// API response types
+// ============================================================================
+// API Response Types
+// ============================================================================
+
 export interface TranscribeAudioResponse {
   success: boolean
   transcription: string
@@ -351,9 +678,9 @@ export type PersonalityTrait =
   | 'conscientiousness'
   | 'extraversion'
   | 'agreeableness'
-  | 'neuroticism';
+  | 'neuroticism'
 
-export type TraitDirection = 'high' | 'low';
+export type TraitDirection = 'high' | 'low'
 
 // Life topics that can be detected in journal entries
 export type LifeTopic =
@@ -366,7 +693,7 @@ export type LifeTopic =
   | 'daily_life'
   | 'emotions'
   | 'family'
-  | 'finances';
+  | 'finances'
 
 // Mapping of topics to the traits they typically reveal
 export const TOPIC_TRAIT_MAP: Record<LifeTopic, { primary: PersonalityTrait[]; secondary: PersonalityTrait[] }> = {
@@ -380,7 +707,7 @@ export const TOPIC_TRAIT_MAP: Record<LifeTopic, { primary: PersonalityTrait[]; s
   emotions: { primary: ['neuroticism'], secondary: ['agreeableness', 'openness'] },
   family: { primary: ['agreeableness'], secondary: ['neuroticism', 'extraversion'] },
   finances: { primary: ['conscientiousness'], secondary: ['neuroticism'] },
-};
+}
 
 // Human-readable trait names and descriptions
 export const TRAIT_INFO: Record<PersonalityTrait, { name: string; description: string }> = {
@@ -404,88 +731,88 @@ export const TRAIT_INFO: Record<PersonalityTrait, { name: string; description: s
     name: 'Emotional Sensitivity',
     description: 'Depth of emotional response and awareness',
   },
-};
+}
 
 // Signal extracted from a single entry
 export interface TraitSignal {
-  direction: TraitDirection;
-  confidence: number; // 0.0 - 1.0
-  evidence: string;   // Quote or summary from entry
+  direction: TraitDirection
+  confidence: number // 0.0 - 1.0
+  evidence: string   // Quote or summary from entry
 }
 
 // Per-entry personality analysis result
 export interface EntryPersonalityAnalysis {
-  id: string;
-  entry_id: string;
-  user_id: string;
-  word_count: number;
-  topics: LifeTopic[];
+  id: string
+  entry_id: string
+  user_id: string
+  word_count: number
+  topics: LifeTopic[]
 
   // Trait signals (undefined = no clear signal in this entry)
-  openness?: TraitSignal;
-  conscientiousness?: TraitSignal;
-  extraversion?: TraitSignal;
-  agreeableness?: TraitSignal;
-  neuroticism?: TraitSignal;
+  openness?: TraitSignal
+  conscientiousness?: TraitSignal
+  extraversion?: TraitSignal
+  agreeableness?: TraitSignal
+  neuroticism?: TraitSignal
 
-  values_expressed: string[];
-  coping_patterns: string[];
-  analyzed_at: string;
-  analysis_version: string;
-  prompt_version: string;
+  values_expressed: string[]
+  coping_patterns: string[]
+  analyzed_at: string
+  analysis_version: string
+  prompt_version: string
 }
 
 // Aggregated trait portrait with confidence based on SIGNAL count (not entry count)
 export interface TraitPortrait {
-  score: number | null;       // -1 to 1, null if insufficient data
-  confidence: number;         // 0-5 dots based on signal count
-  signalCount: number;        // Entries with signals for this trait
-  variance: number;           // 0-1, high = contradictory signals
-  description: string | null; // Human-readable pattern description (hedged language)
+  score: number | null       // -1 to 1, null if insufficient data
+  confidence: number         // 0-5 dots based on signal count
+  signalCount: number        // Entries with signals for this trait
+  variance: number           // 0-1, high = contradictory signals
+  description: string | null // Human-readable pattern description (hedged language)
 }
 
 // Coverage gap suggestion
 export interface CoverageGap {
-  topic: LifeTopic;
-  suggestion: string;
+  topic: LifeTopic
+  suggestion: string
 }
 
 // Topic coverage tracking
 export interface TopicCoverage {
-  topic: LifeTopic;
-  entry_count: number;
-  last_entry_at: string | null;
+  topic: LifeTopic
+  entry_count: number
+  last_entry_at: string | null
 }
 
 // Accuracy rating for portrait feedback
-export type AccuracyRating = 'yes' | 'somewhat' | 'no';
+export type AccuracyRating = 'yes' | 'somewhat' | 'no'
 
 // Full personality portrait for a user
 export interface PersonalityPortrait {
-  id: string;
-  user_id: string;
-  total_entries_analyzed: number;
-  topics_covered: LifeTopic[];
+  id: string
+  user_id: string
+  total_entries_analyzed: number
+  topics_covered: LifeTopic[]
 
   traits: {
-    openness: TraitPortrait;
-    conscientiousness: TraitPortrait;
-    extraversion: TraitPortrait;
-    agreeableness: TraitPortrait;
-    neuroticism: TraitPortrait;
-  };
+    openness: TraitPortrait
+    conscientiousness: TraitPortrait
+    extraversion: TraitPortrait
+    agreeableness: TraitPortrait
+    neuroticism: TraitPortrait
+  }
 
-  top_values: string[];
-  coping_patterns: string[];
-  coverage_gaps: CoverageGap[];
+  top_values: string[]
+  coping_patterns: string[]
+  coverage_gaps: CoverageGap[]
 
   // Feedback fields
-  user_accuracy_rating: AccuracyRating | null;
-  feedback_given_at: string | null;
+  user_accuracy_rating: AccuracyRating | null
+  feedback_given_at: string | null
 
-  created_at: string;
-  updated_at: string;
-  last_entry_analyzed_at: string | null;
+  created_at: string
+  updated_at: string
+  last_entry_analyzed_at: string | null
 }
 
 // ============================================================================
@@ -493,33 +820,33 @@ export interface PersonalityPortrait {
 // ============================================================================
 
 export interface AnalyzeEntryPersonalityResponse {
-  success: boolean;
+  success: boolean
   analysis?: {
-    topics: LifeTopic[];
-    traits: Partial<Record<PersonalityTrait, TraitSignal>>;
-    values_expressed: string[];
-    coping_patterns: string[];
-  };
-  skipped?: boolean;           // True if entry too short for analysis
-  minimum_words?: number;      // Minimum words required
-  error?: string;
+    topics: LifeTopic[]
+    traits: Partial<Record<PersonalityTrait, TraitSignal>>
+    values_expressed: string[]
+    coping_patterns: string[]
+  }
+  skipped?: boolean           // True if entry too short for analysis
+  minimum_words?: number      // Minimum words required
+  error?: string
 }
 
 export interface GetPortraitResponse {
-  success: boolean;
-  portrait: PersonalityPortrait | null;
-  insufficient_data: boolean;
-  minimum_entries_needed: number;
-  current_entry_count: number;
-  message?: string;            // Friendly message about data status
-  error?: string;
+  success: boolean
+  portrait: PersonalityPortrait | null
+  insufficient_data: boolean
+  minimum_entries_needed: number
+  current_entry_count: number
+  message?: string            // Friendly message about data status
+  error?: string
 }
 
 export interface UpdatePortraitResponse {
-  success: boolean;
-  portrait?: PersonalityPortrait;
-  entries_processed: number;
-  error?: string;
+  success: boolean
+  portrait?: PersonalityPortrait
+  entries_processed: number
+  error?: string
 }
 
 // ============================================================================
@@ -531,19 +858,19 @@ export interface UpdatePortraitResponse {
  * Per expert recommendation: based on SIGNALS, not entries
  */
 export function calculateTraitConfidence(signalCount: number, variance: number = 0): number {
-  let dots = 0;
-  if (signalCount >= 15) dots = 5;
-  else if (signalCount >= 10) dots = 4;
-  else if (signalCount >= 6) dots = 3;
-  else if (signalCount >= 3) dots = 2;
-  else if (signalCount >= 1) dots = 1;
+  let dots = 0
+  if (signalCount >= 15) dots = 5
+  else if (signalCount >= 10) dots = 4
+  else if (signalCount >= 6) dots = 3
+  else if (signalCount >= 3) dots = 2
+  else if (signalCount >= 1) dots = 1
 
   // High variance = contradictory signals = reduce confidence
   if (variance > 0.5 && dots > 1) {
-    dots -= 1;
+    dots -= 1
   }
 
-  return dots;
+  return dots
 }
 
 /**
@@ -551,13 +878,13 @@ export function calculateTraitConfidence(signalCount: number, variance: number =
  * Requires at least 5 entries total with at least 1 trait having 2+ signals
  */
 export function hasMinimumPortraitData(portrait: PersonalityPortrait): boolean {
-  if (portrait.total_entries_analyzed < 5) return false;
+  if (portrait.total_entries_analyzed < 5) return false
 
   const hasAnyConfidentTrait = Object.values(portrait.traits).some(
     (trait) => trait.signalCount >= 3
-  );
+  )
 
-  return hasAnyConfidentTrait;
+  return hasAnyConfidentTrait
 }
 
 /**
@@ -565,12 +892,12 @@ export function hasMinimumPortraitData(portrait: PersonalityPortrait): boolean {
  */
 export function getConfidenceLabel(confidence: number): string {
   switch (confidence) {
-    case 0: return 'No data yet';
-    case 1: return 'Very early';
-    case 2: return 'Emerging';
-    case 3: return 'Moderate';
-    case 4: return 'Good';
-    case 5: return 'Strong';
-    default: return 'Unknown';
+    case 0: return 'No data yet'
+    case 1: return 'Very early'
+    case 2: return 'Emerging'
+    case 3: return 'Moderate'
+    case 4: return 'Good'
+    case 5: return 'Strong'
+    default: return 'Unknown'
   }
 }

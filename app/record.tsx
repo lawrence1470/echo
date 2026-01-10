@@ -1,15 +1,12 @@
 import { useState, useMemo, useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, Pressable, Alert, ActivityIndicator, TextInput } from 'react-native';
+import { View, Text, StyleSheet, Pressable, Alert, ActivityIndicator, TextInput, KeyboardAvoidingView, Platform, ScrollView, Keyboard } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import Animated, {
-  makeMutable,
   useSharedValue,
   useAnimatedStyle,
   withSpring,
-  withTiming,
-  withDelay,
   interpolate,
 } from 'react-native-reanimated';
 import { Brand, Typography, Spacing, BorderRadius, Colors } from '@/constants/theme';
@@ -18,7 +15,7 @@ import RecordToggle from '@/components/RecordToggle';
 import SaveSuccessAnimation from '@/components/SaveSuccessAnimation';
 import ListeningBadge from '@/components/ListeningBadge';
 import MicrophonePermissionPrompt from '@/components/MicrophonePermissionPrompt';
-import { useAudioMeter } from '@/hooks/useAudioMeter';
+import { useAudioRecording } from '@/hooks/useAudioRecording';
 import { useMicrophonePermission } from '@/hooks/useMicrophonePermission';
 import { supabase } from '@/lib/supabase';
 
@@ -27,7 +24,6 @@ const SUPABASE_URL = process.env.EXPO_PUBLIC_SUPABASE_URL;
 export default function RecordScreen() {
   const router = useRouter();
   const [selectedCategory, setSelectedCategory] = useState('My Thoughts');
-  const [isProcessing, setIsProcessing] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [showSuccess, setShowSuccess] = useState(false);
   const [savedStreak, setSavedStreak] = useState(0);
@@ -44,15 +40,48 @@ export default function RecordScreen() {
   // Track segments for multi-recording support
   const [segments, setSegments] = useState<string[]>([]);
   const [editableText, setEditableText] = useState('');
-
-  // Chunked recording state (live transcript during recording)
-  const [liveTranscript, setLiveTranscript] = useState('');
+  const scrollViewRef = useRef<ScrollView>(null);
 
   // Visual separator for combining segments
   const SEPARATOR = '\n───────────────\n';
 
-  // Check if we have any content (including live transcript during recording)
-  const hasContent = segments.length > 0 || editableText.trim().length > 0 || liveTranscript.trim().length > 0;
+  // Shared value for orb intensity (updated from audio level)
+  const intensity = useSharedValue(0);
+
+  // Audio recording hook (batch transcription via Whisper)
+  const {
+    isRecording,
+    isTranscribing,
+    durationMillis,
+    audioLevel,
+    startRecording,
+    stopRecording,
+    cancelRecording,
+  } = useAudioRecording({
+    onTranscriptionComplete: (text) => {
+      console.log('📝 Transcription complete:', text.substring(0, 100));
+      if (text.trim()) {
+        const newSegments = [...segments, text.trim()];
+        setSegments(newSegments);
+        setEditableText(newSegments.join(SEPARATOR));
+      }
+    },
+    onAudioLevel: (level) => {
+      // Use spring for smooth, natural movement that handles rapid updates well
+      intensity.value = withSpring(level, {
+        damping: 20,
+        stiffness: 150,
+        mass: 0.5,
+      });
+    },
+    onError: (error) => {
+      console.error('❌ Recording/Transcription error:', error);
+      Alert.alert('Error', error.message || 'Recording failed');
+    },
+  });
+
+  // Check if we have any content
+  const hasContent = segments.length > 0 || editableText.trim().length > 0;
 
   // Animation values for transition
   const transitionProgress = useSharedValue(0); // 0 = large orb, 1 = small orb + text
@@ -74,12 +103,14 @@ export default function RecordScreen() {
   }, [hasContent]);
 
   // Animated style for the orb container (handles size + position)
+  // Using height animation instead of scale to affect actual layout
   const animatedOrbStyle = useAnimatedStyle(() => {
-    const size = interpolate(transitionProgress.value, [0, 1], [250, 120]);
-    const translateY = interpolate(transitionProgress.value, [0, 1], [0, -60]);
+    const size = interpolate(transitionProgress.value, [0, 1], [250, 100]);
+    const height = interpolate(transitionProgress.value, [0, 1], [280, 120]);
 
     return {
-      transform: [{ translateY }, { scale: size / 250 }],
+      height,
+      transform: [{ scale: size / 250 }],
     };
   });
 
@@ -91,53 +122,6 @@ export default function RecordScreen() {
       opacity,
     };
   });
-
-  // Shared value for audio intensity
-  const intensity = useMemo(() => makeMutable(0), []);
-
-  // Audio metering hook (for orb visualization + file recording)
-  const { isRecording, durationMillis, startRecording, stopRecording } = useAudioMeter(intensity);
-
-  // Chunked recording state
-  const [isChunkedRecording, setIsChunkedRecording] = useState(false);
-  const chunkIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const isRecordingRef = useRef(false);
-  const CHUNK_DURATION = 2500; // 2.5 seconds per chunk
-
-  // Upload audio and get transcription from edge function (transcribe only, don't save)
-  const uploadAndTranscribe = async (audioUri: string, durationMs: number) => {
-    const { data: { session } } = await supabase.auth.getSession();
-    if (!session) throw new Error('Not authenticated');
-
-    console.log('📁 Preparing file from:', audioUri);
-
-    const formData = new FormData();
-    formData.append('audio', {
-      uri: audioUri,
-      type: 'audio/mp4',
-      name: 'recording.m4a',
-    } as any);
-    formData.append('duration_ms', durationMs.toString());
-    formData.append('category', selectedCategory);
-    formData.append('transcribe_only', 'true'); // Don't save to DB yet
-
-    console.log('📤 Sending to edge function...');
-    const result = await fetch(`${SUPABASE_URL}/functions/v1/transcribe-audio`, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${session.access_token}`,
-      },
-      body: formData,
-    });
-
-    const data = await result.json();
-    console.log('📥 Edge function response:', data);
-    if (!result.ok) {
-      throw new Error(data.error || 'Transcription failed');
-    }
-
-    return data.transcription as string;
-  };
 
   // Calculate streak from diary entries
   const calculateStreak = async (userId: string): Promise<number> => {
@@ -286,126 +270,24 @@ export default function RecordScreen() {
     setEditableText('');
   };
 
-  // Process a single chunk: stop recording, transcribe, restart
-  const processChunk = async () => {
-    if (!isRecordingRef.current) return;
-
-    try {
-      console.log('📦 Processing chunk...');
-      const uri = await stopRecording();
-
-      if (uri && isRecordingRef.current) {
-        // Transcribe in background while starting next chunk
-        uploadAndTranscribe(uri, CHUNK_DURATION)
-          .then((transcription) => {
-            if (transcription && transcription.trim()) {
-              console.log('✅ Chunk transcribed:', transcription.substring(0, 50) + '...');
-              setLiveTranscript(prev => {
-                const newText = prev + (prev ? ' ' : '') + transcription.trim();
-                // Also update editable text
-                const baseText = segments.length > 0 ? segments.join(SEPARATOR) + SEPARATOR : '';
-                setEditableText(baseText + newText);
-                return newText;
-              });
-            }
-          })
-          .catch((error) => {
-            console.log('⚠️ Chunk transcription error:', error);
-          });
-
-        // Start next chunk if still recording
-        if (isRecordingRef.current) {
-          await startRecording();
-        }
-      }
-    } catch (error) {
-      console.log('⚠️ Chunk processing error:', error);
-      // Try to continue recording
-      if (isRecordingRef.current) {
-        try {
-          await startRecording();
-        } catch (e) {
-          console.log('❌ Failed to restart recording:', e);
-        }
-      }
-    }
-  };
-
-  // Start chunked recording
-  const startChunkedRecording = async () => {
-    try {
-      console.log('🎙️ Starting chunked recording...');
-      isRecordingRef.current = true;
-      setIsChunkedRecording(true);
-      setLiveTranscript('');
-
-      await startRecording();
-      console.log('✅ Recording started');
-
-      // Set up interval to process chunks
-      chunkIntervalRef.current = setInterval(processChunk, CHUNK_DURATION);
-    } catch (error: any) {
-      console.log('❌ Start recording error:', error);
-      isRecordingRef.current = false;
-      setIsChunkedRecording(false);
-      Alert.alert('Recording Error', error.message || 'Failed to start recording');
-    }
-  };
-
-  // Stop chunked recording
-  const stopChunkedRecording = async () => {
-    console.log('🛑 Stopping chunked recording...');
-    isRecordingRef.current = false;
-    setIsChunkedRecording(false);
-
-    // Clear the chunk interval
-    if (chunkIntervalRef.current) {
-      clearInterval(chunkIntervalRef.current);
-      chunkIntervalRef.current = null;
-    }
-
-    // Stop and process final chunk
-    const uri = await stopRecording();
-
-    if (uri) {
-      setIsProcessing(true);
-      try {
-        const transcription = await uploadAndTranscribe(uri, durationMillis);
-        console.log('✅ Final chunk transcribed');
-
-        // Combine all transcriptions into a segment
-        const finalTranscript = liveTranscript + (liveTranscript && transcription ? ' ' : '') + (transcription || '');
-
-        if (finalTranscript.trim()) {
-          const newSegments = [...segments, finalTranscript.trim()];
-          setSegments(newSegments);
-          setEditableText(newSegments.join(SEPARATOR));
-        }
-
-        setLiveTranscript('');
-      } catch (error: any) {
-        console.log('⚠️ Final chunk error:', error);
-        // Still save what we have
-        if (liveTranscript.trim()) {
-          const newSegments = [...segments, liveTranscript.trim()];
-          setSegments(newSegments);
-          setEditableText(newSegments.join(SEPARATOR));
-        }
-        setLiveTranscript('');
-      } finally {
-        setIsProcessing(false);
-      }
-    }
-  };
-
+  // Handle record button press
   const handleRecordPress = async () => {
-    console.log('🎤 handleRecordPress called, isRecording:', isRecording);
+    console.log('🎤 handleRecordPress called, isRecording:', isRecording, 'isTranscribing:', isTranscribing);
 
-    if (isRecording || isChunkedRecording) {
-      await stopChunkedRecording();
-    } else {
-      await startChunkedRecording();
+    if (isRecording) {
+      // Stop recording - this will trigger transcription
+      await stopRecording();
+    } else if (!isTranscribing) {
+      // Start recording - dismiss keyboard first
+      Keyboard.dismiss();
+      try {
+        await startRecording();
+      } catch (error: any) {
+        console.error('❌ Failed to start recording:', error);
+        Alert.alert('Recording Error', error.message || 'Failed to start recording');
+      }
     }
+    // If transcribing, ignore the press
   };
 
   // Show success animation fullscreen
@@ -419,9 +301,20 @@ export default function RecordScreen() {
     );
   }
 
+  // Determine status text for badge
+  const getStatusText = () => {
+    if (isTranscribing) return 'Transcribing...';
+    if (isRecording) return 'Recording...';
+    return '';
+  };
+
   return (
     <SafeAreaView style={styles.container}>
-      <View style={styles.keyboardView}>
+      <KeyboardAvoidingView
+        style={styles.keyboardView}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 20}
+      >
         {/* Header */}
         <View style={styles.header}>
           <Pressable onPress={() => router.back()} style={styles.closeButton}>
@@ -429,11 +322,11 @@ export default function RecordScreen() {
           </Pressable>
           <Text style={styles.title}>New Entry</Text>
           {hasContent ? (
-            <Pressable onPress={saveEntry} disabled={isSaving} style={styles.saveButton}>
+            <Pressable onPress={saveEntry} disabled={isSaving || isRecording || isTranscribing} style={styles.saveButton}>
               {isSaving ? (
                 <ActivityIndicator size="small" color={Brand.text} />
               ) : (
-                <Text style={styles.saveButtonText}>Save</Text>
+                <Text style={[styles.saveButtonText, (isRecording || isTranscribing) && styles.saveButtonTextDisabled]}>Save</Text>
               )}
             </Pressable>
           ) : (
@@ -455,26 +348,25 @@ export default function RecordScreen() {
           </Pressable>
         </View>
 
-        {/* Content area */}
-        <View style={styles.content} pointerEvents="box-none">
+        {/* Scrollable content area */}
+        <ScrollView
+          ref={scrollViewRef}
+          style={styles.scrollView}
+          contentContainerStyle={styles.scrollContent}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+          keyboardDismissMode="interactive"
+        >
           {/* Animated Orb - always rendered, animates between states */}
           <Animated.View style={[styles.orbAnimatedContainer, animatedOrbStyle]} pointerEvents="none">
             <Orb intensity={intensity} size={250} isRecording={isRecording} />
           </Animated.View>
 
-          {/* Listening badge - shown while recording */}
+          {/* Listening badge - shown while recording or transcribing */}
           <ListeningBadge
-            visible={isRecording || isChunkedRecording}
-            subtitle={liveTranscript ? 'Transcribing...' : undefined}
+            visible={isRecording || isTranscribing}
+            subtitle={getStatusText()}
           />
-
-          {/* Processing indicator - shown during transcription */}
-          {isProcessing && (
-            <View style={styles.processingContainer}>
-              <ActivityIndicator size="large" color={Brand.text} />
-              <Text style={styles.processingText}>Transcribing...</Text>
-            </View>
-          )}
 
           {/* Microphone permission prompt - shown when permission not granted */}
           {!isGranted && !isChecking && (
@@ -486,11 +378,11 @@ export default function RecordScreen() {
           )}
 
           {/* Prompt text - only when no content and not recording and permission granted */}
-          {isGranted && !hasContent && !isRecording && !isProcessing && (
-            <>
+          {isGranted && !hasContent && !isRecording && !isTranscribing && (
+            <View style={styles.promptContainer}>
               <Text style={styles.prompt}>What's on your mind?</Text>
               <Text style={styles.subtitle}>Tap the button below to start recording</Text>
-            </>
+            </View>
           )}
 
           {/* Text area - fades in when content exists */}
@@ -505,37 +397,43 @@ export default function RecordScreen() {
                 placeholderTextColor={Brand.textMuted}
                 textAlignVertical="top"
                 scrollEnabled={true}
+                editable={!isRecording && !isTranscribing}
+                onFocus={() => {
+                  // Scroll to show textbox when keyboard opens
+                  setTimeout(() => {
+                    scrollViewRef.current?.scrollToEnd({ animated: true });
+                  }, 300);
+                }}
               />
+              {/* Action buttons below text */}
+              {!isRecording && !isTranscribing && (
+                <View style={styles.actionButtons}>
+                  <Pressable
+                    style={({ pressed }) => [styles.actionButton, pressed && styles.actionButtonPressed]}
+                    onPress={discardLastSegment}
+                    disabled={segments.length === 0}
+                  >
+                    <Ionicons name="arrow-undo" size={18} color={segments.length > 0 ? Brand.text : Brand.textMuted} />
+                    <Text style={[styles.actionButtonText, segments.length === 0 && styles.actionButtonTextDisabled]}>Undo</Text>
+                  </Pressable>
+
+                  <Pressable
+                    style={({ pressed }) => [styles.actionButton, styles.clearButton, pressed && styles.actionButtonPressed]}
+                    onPress={() => {
+                      Alert.alert('Clear All?', 'This will remove all your text.', [
+                        { text: 'Cancel', style: 'cancel' },
+                        { text: 'Clear', style: 'destructive', onPress: clearAll }
+                      ]);
+                    }}
+                  >
+                    <Ionicons name="trash-outline" size={18} color="#EF4444" />
+                    <Text style={[styles.actionButtonText, styles.clearButtonText]}>Clear</Text>
+                  </Pressable>
+                </View>
+              )}
             </Animated.View>
           )}
-        </View>
-
-        {/* Action buttons when we have content */}
-        {hasContent && !isRecording && !isProcessing && (
-          <View style={styles.actionButtons}>
-            <Pressable
-              style={({ pressed }) => [styles.actionButton, styles.discardButton, pressed && styles.actionButtonPressed]}
-              onPress={discardLastSegment}
-              disabled={segments.length === 0}
-            >
-              <Ionicons name="arrow-undo" size={18} color={segments.length > 0 ? Brand.text : Brand.textMuted} />
-              <Text style={[styles.actionButtonText, segments.length === 0 && styles.actionButtonTextDisabled]}>Undo</Text>
-            </Pressable>
-
-            <Pressable
-              style={({ pressed }) => [styles.actionButton, styles.clearButton, pressed && styles.actionButtonPressed]}
-              onPress={() => {
-                Alert.alert('Clear All?', 'This will remove all your text.', [
-                  { text: 'Cancel', style: 'cancel' },
-                  { text: 'Clear', style: 'destructive', onPress: clearAll }
-                ]);
-              }}
-            >
-              <Ionicons name="trash-outline" size={18} color="#EF4444" />
-              <Text style={[styles.actionButtonText, styles.clearButtonText]}>Clear</Text>
-            </Pressable>
-          </View>
-        )}
+        </ScrollView>
 
         {/* Record Toggle - only show when permission granted */}
         {isGranted && (
@@ -544,11 +442,17 @@ export default function RecordScreen() {
               isRecording={isRecording}
               duration={durationMillis}
               onToggle={handleRecordPress}
-              disabled={isProcessing}
+              disabled={isTranscribing}
             />
+            {isTranscribing && (
+              <View style={styles.transcribingIndicator}>
+                <ActivityIndicator size="small" color={Brand.textMuted} />
+                <Text style={styles.transcribingText}>Processing audio...</Text>
+              </View>
+            )}
           </View>
         )}
-      </View>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
@@ -557,6 +461,8 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: Brand.background,
+    zIndex: 1000,
+    elevation: 1000,
   },
   keyboardView: {
     flex: 1,
@@ -591,6 +497,9 @@ const styles = StyleSheet.create({
     fontSize: Typography.size.base,
     color: Brand.text,
   },
+  saveButtonTextDisabled: {
+    color: Brand.textMuted,
+  },
   categoryContainer: {
     alignItems: 'center',
     paddingVertical: Spacing.md,
@@ -614,24 +523,26 @@ const styles = StyleSheet.create({
     fontSize: Typography.size.sm,
     color: Brand.text,
   },
-  content: {
+  scrollView: {
     flex: 1,
+  },
+  scrollContent: {
     paddingHorizontal: Spacing.lg,
+    paddingBottom: Spacing.lg,
     alignItems: 'center',
   },
   orbAnimatedContainer: {
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: Spacing.xl,
-    marginBottom: Spacing.md,
+    marginTop: Spacing.lg,
+    marginBottom: Spacing.lg,
   },
   textAreaWrapper: {
-    flex: 1,
-    maxHeight: 320,
     width: '100%',
   },
   editableText: {
-    flex: 1,
+    minHeight: 100,
+    maxHeight: 200,
     fontFamily: Typography.family.regular,
     fontSize: Typography.size.base,
     color: Brand.text,
@@ -642,10 +553,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: Brand.border,
   },
-  processingTextSmall: {
-    fontFamily: Typography.family.medium,
-    fontSize: Typography.size.sm,
-    color: Brand.textMuted,
+  promptContainer: {
+    alignItems: 'center',
+    paddingVertical: Spacing.lg,
   },
   prompt: {
     fontFamily: Typography.family.bold,
@@ -660,21 +570,11 @@ const styles = StyleSheet.create({
     marginTop: Spacing.sm,
     textAlign: 'center',
   },
-  processingContainer: {
-    alignItems: 'center',
-    gap: Spacing.md,
-    marginVertical: Spacing.lg,
-  },
-  processingText: {
-    fontFamily: Typography.family.medium,
-    fontSize: Typography.size.lg,
-    color: Brand.textMuted,
-  },
   actionButtons: {
     flexDirection: 'row',
     justifyContent: 'center',
     gap: Spacing.md,
-    paddingVertical: Spacing.md,
+    marginTop: Spacing.md,
   },
   actionButton: {
     flexDirection: 'row',
@@ -698,13 +598,25 @@ const styles = StyleSheet.create({
   actionButtonTextDisabled: {
     color: Brand.textMuted,
   },
-  discardButton: {},
   clearButton: {},
   clearButtonText: {
     color: '#EF4444',
   },
   footer: {
     alignItems: 'center',
+    paddingTop: Spacing.md,
     paddingBottom: Spacing['3xl'],
+    zIndex: 10,
+  },
+  transcribingIndicator: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xs,
+    marginTop: Spacing.md,
+  },
+  transcribingText: {
+    fontFamily: Typography.family.regular,
+    fontSize: Typography.size.sm,
+    color: Brand.textMuted,
   },
 });

@@ -12,7 +12,8 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.echologs.echo",
       "infoPlist": {
-        "ITSAppUsesNonExemptEncryption": false
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSMicrophoneUsageDescription": "Echo needs microphone access to record your voice diary entries"
       }
     },
     "android": {
@@ -47,8 +48,7 @@
           }
         }
       ],
-      "expo-web-browser",
-      "expo-audio"
+      "expo-web-browser"
     ],
     "experiments": {
       "typedRoutes": true,

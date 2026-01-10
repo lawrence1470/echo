@@ -68,7 +68,7 @@ export function useMoodCalendarData(): UseMoodCalendarDataResult {
       );
 
       if (rpcError) throw rpcError;
-      setData((result as DayMoodData[]) || []);
+      setData((result as unknown as DayMoodData[]) || []);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to fetch calendar data');
     } finally {

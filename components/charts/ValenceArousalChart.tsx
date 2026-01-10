@@ -76,13 +76,6 @@ export function ValenceArousalChart({ data, size = 240 }: ValenceArousalChartPro
           fontFamily: Typography.family.semibold,
           fontWeight: '600',
         }}
-        // Option C: Show data values
-        showDataValuesAsLabels
-        dataLabelConfig={{
-          fontSize: 11,
-          stroke: Colors.gray[600],
-          fontFamily: Typography.family.medium,
-        }}
       />
 
       {/* Option C: Value indicators below chart */}

@@ -1,16 +1,20 @@
-import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
-
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-}
+import { serve } from 'https://deno.land/std@0.208.0/http/server.ts'
+import { handleCors, jsonResponse, errorResponse } from '../_shared/cors.ts'
+import { authenticateUser, createServiceClient } from '../_shared/auth.ts'
 
 // Minimum entries before showing any portrait
-const MIN_ENTRIES_FOR_PORTRAIT = 5
+const MIN_ENTRIES_FOR_PORTRAIT = 5;
+
+// Valid traits
+const TRAITS = ['openness', 'conscientiousness', 'extraversion', 'agreeableness', 'neuroticism'] as const;
+type Trait = typeof TRAITS[number];
 
 // Trait display names and descriptions (hedged language per expert recommendation)
-const TRAIT_DESCRIPTIONS = {
+const TRAIT_DESCRIPTIONS: Record<Trait, {
+  high: string[];
+  low: string[];
+  neutral: string;
+}> = {
   openness: {
     high: [
       "Your entries suggest curiosity about new ideas and creative exploration.",
@@ -76,7 +80,7 @@ const TRAIT_DESCRIPTIONS = {
     ],
     neutral: "Your emotional responses vary across different life situations.",
   },
-}
+};
 
 // Coverage gap suggestions
 const TOPIC_SUGGESTIONS: Record<string, string> = {
@@ -90,191 +94,174 @@ const TOPIC_SUGGESTIONS: Record<string, string> = {
   emotions: "Express how you're feeling in the moment",
   family: "Write about family dynamics and connections",
   finances: "Reflect on your relationship with money and security",
-}
+};
 
 interface TraitSignal {
-  direction: 'high' | 'low'
-  confidence: number
-  evidence: string
+  direction: string;
+  confidence: number;
 }
 
 interface EntryAnalysis {
-  openness_direction?: string
-  openness_confidence?: number
-  conscientiousness_direction?: string
-  conscientiousness_confidence?: number
-  extraversion_direction?: string
-  extraversion_confidence?: number
-  agreeableness_direction?: string
-  agreeableness_confidence?: number
-  neuroticism_direction?: string
-  neuroticism_confidence?: number
-  topics: string[]
-  values_expressed: string[]
-  coping_patterns: string[]
+  openness_direction?: string;
+  openness_confidence?: number;
+  conscientiousness_direction?: string;
+  conscientiousness_confidence?: number;
+  extraversion_direction?: string;
+  extraversion_confidence?: number;
+  agreeableness_direction?: string;
+  agreeableness_confidence?: number;
+  neuroticism_direction?: string;
+  neuroticism_confidence?: number;
+  topics: string[];
+  values_expressed: string[];
+  coping_patterns: string[];
+  analyzed_at: string;
 }
 
 // Calculate confidence dots from signal count with variance adjustment
 function calculateConfidence(signalCount: number, variance: number): number {
-  let dots = 0
-  if (signalCount >= 15) dots = 5
-  else if (signalCount >= 10) dots = 4
-  else if (signalCount >= 6) dots = 3
-  else if (signalCount >= 3) dots = 2
-  else if (signalCount >= 1) dots = 1
+  let dots = 0;
+  if (signalCount >= 15) dots = 5;
+  else if (signalCount >= 10) dots = 4;
+  else if (signalCount >= 6) dots = 3;
+  else if (signalCount >= 3) dots = 2;
+  else if (signalCount >= 1) dots = 1;
 
   // High variance = contradictory signals = reduce confidence
   if (variance > 0.5 && dots > 1) {
-    dots -= 1
+    dots -= 1;
   }
 
-  return dots
+  return dots;
 }
 
 // Calculate variance for a set of directional signals
-function calculateVariance(signals: Array<{ direction: string; confidence: number }>): number {
-  if (signals.length < 2) return 0
+function calculateVariance(signals: TraitSignal[]): number {
+  if (signals.length < 2) return 0;
 
   // Convert to numeric: high = 1, low = -1
-  const values = signals.map(s => (s.direction === 'high' ? 1 : -1) * s.confidence)
-  const mean = values.reduce((a, b) => a + b, 0) / values.length
-  const squaredDiffs = values.map(v => Math.pow(v - mean, 2))
-  const variance = squaredDiffs.reduce((a, b) => a + b, 0) / values.length
+  const values = signals.map((s) => (s.direction === 'high' ? 1 : -1) * s.confidence);
+  const mean = values.reduce((a, b) => a + b, 0) / values.length;
+  const squaredDiffs = values.map((v) => Math.pow(v - mean, 2));
+  const variance = squaredDiffs.reduce((a, b) => a + b, 0) / values.length;
 
   // Normalize to 0-1 range (max variance is 1 when half are high and half are low)
-  return Math.min(1, variance)
+  return Math.min(1, variance);
 }
 
 // Get description based on score direction and confidence
 function getTraitDescription(
-  trait: keyof typeof TRAIT_DESCRIPTIONS,
+  trait: Trait,
   score: number | null,
   confidence: number
 ): string | null {
-  if (confidence < 2 || score === null) return null
+  if (confidence < 2 || score === null) return null;
 
-  const descriptions = TRAIT_DESCRIPTIONS[trait]
-  let direction: 'high' | 'low' | 'neutral'
+  const descriptions = TRAIT_DESCRIPTIONS[trait];
+  let direction: 'high' | 'low' | 'neutral';
 
-  if (score > 0.2) direction = 'high'
-  else if (score < -0.2) direction = 'low'
-  else direction = 'neutral'
+  if (score > 0.2) direction = 'high';
+  else if (score < -0.2) direction = 'low';
+  else direction = 'neutral';
 
   if (direction === 'neutral') {
-    return descriptions.neutral
+    return descriptions.neutral;
   }
 
-  const options = descriptions[direction]
+  const options = descriptions[direction];
   // Pick a consistent description based on trait name hash
-  const index = trait.charCodeAt(0) % options.length
-  return options[index]
+  const index = trait.charCodeAt(0) % options.length;
+  return options[index];
 }
 
 serve(async (req) => {
-  if (req.method === 'OPTIONS') {
-    return new Response('ok', { headers: corsHeaders })
-  }
+  // Handle CORS preflight
+  const corsResponse = handleCors(req);
+  if (corsResponse) return corsResponse;
 
   try {
-    const authHeader = req.headers.get('Authorization')
-    if (!authHeader) {
-      return new Response(
-        JSON.stringify({ success: false, error: 'Missing authorization' }),
-        { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-      )
-    }
+    // Authenticate user
+    const authResult = await authenticateUser(req);
+    if (authResult instanceof Response) return authResult;
 
-    const supabaseUrl = Deno.env.get('SUPABASE_URL')!
-    const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
-    const supabaseAnonKey = Deno.env.get('SUPABASE_ANON_KEY')!
+    const { user } = authResult;
 
-    const supabaseAuth = createClient(supabaseUrl, supabaseAnonKey, {
-      global: { headers: { Authorization: authHeader } }
-    })
-
-    const { data: { user }, error: userError } = await supabaseAuth.auth.getUser()
-    if (userError || !user) {
-      return new Response(
-        JSON.stringify({ success: false, error: 'Unauthorized' }),
-        { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-      )
-    }
-
-    const supabase = createClient(supabaseUrl, supabaseServiceKey)
+    // Use service role client for database operations
+    const supabase = createServiceClient();
 
     // Fetch all personality analyses for user
     const { data: analyses, error: analysesError } = await supabase
       .from('entry_personality_analysis')
       .select('*')
       .eq('user_id', user.id)
-      .order('analyzed_at', { ascending: false })
+      .order('analyzed_at', { ascending: false });
 
     if (analysesError) {
-      console.error('Error fetching analyses:', analysesError)
-      return new Response(
-        JSON.stringify({ success: false, error: 'Failed to fetch data' }),
-        { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-      )
+      console.error('Error fetching analyses:', analysesError);
+      return errorResponse('Failed to fetch data', 500);
     }
 
-    const totalEntries = analyses?.length || 0
+    const totalEntries = analyses?.length || 0;
 
     // Not enough data yet
     if (totalEntries < MIN_ENTRIES_FOR_PORTRAIT) {
-      return new Response(
-        JSON.stringify({
-          success: true,
-          portrait: null,
-          insufficient_data: true,
-          minimum_entries_needed: MIN_ENTRIES_FOR_PORTRAIT,
-          current_entry_count: totalEntries,
-          message: `Keep journaling! We need ${MIN_ENTRIES_FOR_PORTRAIT - totalEntries} more entries to start building your portrait.`,
-        }),
-        { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-      )
+      return jsonResponse({
+        success: true,
+        portrait: null,
+        insufficient_data: true,
+        minimum_entries_needed: MIN_ENTRIES_FOR_PORTRAIT,
+        current_entry_count: totalEntries,
+        message: `Keep journaling! We need ${MIN_ENTRIES_FOR_PORTRAIT - totalEntries} more entries to start building your portrait.`,
+      });
     }
 
     // Aggregate trait signals
-    const traits = ['openness', 'conscientiousness', 'extraversion', 'agreeableness', 'neuroticism'] as const
-    const traitData: Record<string, {
-      signals: Array<{ direction: string; confidence: number }>
-      score: number | null
-      confidence: number
-      signalCount: number
-      variance: number
-      description: string | null
-    }> = {}
+    const traitData: Record<Trait, {
+      signals: TraitSignal[];
+      score: number | null;
+      confidence: number;
+      signalCount: number;
+      variance: number;
+      description: string | null;
+    }> = {} as Record<Trait, {
+      signals: TraitSignal[];
+      score: number | null;
+      confidence: number;
+      signalCount: number;
+      variance: number;
+      description: string | null;
+    }>;
 
-    for (const trait of traits) {
-      const signals: Array<{ direction: string; confidence: number }> = []
+    for (const trait of TRAITS) {
+      const signals: TraitSignal[] = [];
 
-      for (const analysis of analyses || []) {
-        const direction = analysis[`${trait}_direction`]
-        const confidence = analysis[`${trait}_confidence`]
+      for (const analysis of (analyses || []) as EntryAnalysis[]) {
+        const direction = analysis[`${trait}_direction` as keyof EntryAnalysis] as string | undefined;
+        const confidence = analysis[`${trait}_confidence` as keyof EntryAnalysis] as number | undefined;
 
         if (direction && confidence) {
-          signals.push({ direction, confidence })
+          signals.push({ direction, confidence });
         }
       }
 
-      const signalCount = signals.length
-      const variance = calculateVariance(signals)
-      const confidenceDots = calculateConfidence(signalCount, variance)
+      const signalCount = signals.length;
+      const variance = calculateVariance(signals);
+      const confidenceDots = calculateConfidence(signalCount, variance);
 
       // Calculate weighted average score
-      let score: number | null = null
+      let score: number | null = null;
       if (signalCount >= 3) {
-        let totalWeight = 0
-        let weightedSum = 0
+        let totalWeight = 0;
+        let weightedSum = 0;
         for (const signal of signals) {
-          const value = signal.direction === 'high' ? 1 : -1
-          weightedSum += value * signal.confidence
-          totalWeight += signal.confidence
+          const value = signal.direction === 'high' ? 1 : -1;
+          weightedSum += value * signal.confidence;
+          totalWeight += signal.confidence;
         }
-        score = totalWeight > 0 ? weightedSum / totalWeight : null
+        score = totalWeight > 0 ? weightedSum / totalWeight : null;
       }
 
-      const description = getTraitDescription(trait, score, confidenceDots)
+      const description = getTraitDescription(trait, score, confidenceDots);
 
       traitData[trait] = {
         signals,
@@ -283,51 +270,51 @@ serve(async (req) => {
         signalCount,
         variance,
         description,
-      }
+      };
     }
 
     // Aggregate topics
-    const topicCounts: Record<string, number> = {}
-    for (const analysis of analyses || []) {
+    const topicCounts: Record<string, number> = {};
+    for (const analysis of (analyses || []) as EntryAnalysis[]) {
       for (const topic of analysis.topics || []) {
-        topicCounts[topic] = (topicCounts[topic] || 0) + 1
+        topicCounts[topic] = (topicCounts[topic] || 0) + 1;
       }
     }
-    const topicsCovered = Object.keys(topicCounts)
+    const topicsCovered = Object.keys(topicCounts);
 
     // Identify coverage gaps
-    const allTopics = Object.keys(TOPIC_SUGGESTIONS)
+    const allTopics = Object.keys(TOPIC_SUGGESTIONS);
     const coverageGaps = allTopics
-      .filter(topic => !topicsCovered.includes(topic))
+      .filter((topic) => !topicsCovered.includes(topic))
       .slice(0, 3)
-      .map(topic => ({
+      .map((topic) => ({
         topic,
         suggestion: TOPIC_SUGGESTIONS[topic],
-      }))
+      }));
 
     // Aggregate values (top 5 by frequency)
-    const valueCounts: Record<string, number> = {}
-    for (const analysis of analyses || []) {
+    const valueCounts: Record<string, number> = {};
+    for (const analysis of (analyses || []) as EntryAnalysis[]) {
       for (const value of analysis.values_expressed || []) {
-        valueCounts[value] = (valueCounts[value] || 0) + 1
+        valueCounts[value] = (valueCounts[value] || 0) + 1;
       }
     }
     const topValues = Object.entries(valueCounts)
       .sort((a, b) => b[1] - a[1])
       .slice(0, 5)
-      .map(([value]) => value)
+      .map(([value]) => value);
 
     // Aggregate coping patterns (top 3)
-    const copingCounts: Record<string, number> = {}
-    for (const analysis of analyses || []) {
+    const copingCounts: Record<string, number> = {};
+    for (const analysis of (analyses || []) as EntryAnalysis[]) {
       for (const pattern of analysis.coping_patterns || []) {
-        copingCounts[pattern] = (copingCounts[pattern] || 0) + 1
+        copingCounts[pattern] = (copingCounts[pattern] || 0) + 1;
       }
     }
     const copingPatterns = Object.entries(copingCounts)
       .sort((a, b) => b[1] - a[1])
       .slice(0, 3)
-      .map(([pattern]) => pattern)
+      .map(([pattern]) => pattern);
 
     // Build portrait response
     const portrait = {
@@ -377,8 +364,8 @@ serve(async (req) => {
       coverage_gaps: coverageGaps,
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
-      last_entry_analyzed_at: analyses?.[0]?.analyzed_at || null,
-    }
+      last_entry_analyzed_at: (analyses as EntryAnalysis[])?.[0]?.analyzed_at || null,
+    };
 
     // Optionally cache to personality_portraits table
     await supabase
@@ -416,28 +403,24 @@ serve(async (req) => {
         coping_patterns: copingPatterns,
         coverage_gaps: coverageGaps,
         updated_at: new Date().toISOString(),
-        last_entry_analyzed_at: analyses?.[0]?.analyzed_at || null,
+        last_entry_analyzed_at: (analyses as EntryAnalysis[])?.[0]?.analyzed_at || null,
       }, { onConflict: 'user_id' })
-      .catch(err => console.error('Failed to cache portrait:', err))
+      .catch((err) => console.error('Failed to cache portrait:', err));
 
-    console.log(`Generated portrait for user ${user.id}: ${totalEntries} entries analyzed`)
+    console.log(`Generated portrait for user ${user.id}: ${totalEntries} entries analyzed`);
 
-    return new Response(
-      JSON.stringify({
-        success: true,
-        portrait,
-        insufficient_data: false,
-        minimum_entries_needed: MIN_ENTRIES_FOR_PORTRAIT,
-        current_entry_count: totalEntries,
-      }),
-      { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-    )
-
+    return jsonResponse({
+      success: true,
+      portrait,
+      insufficient_data: false,
+      minimum_entries_needed: MIN_ENTRIES_FOR_PORTRAIT,
+      current_entry_count: totalEntries,
+    });
   } catch (error) {
-    console.error('Get portrait error:', error)
-    return new Response(
-      JSON.stringify({ success: false, error: String(error) }),
-      { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-    )
+    console.error('Get portrait error:', error);
+    return errorResponse(
+      error instanceof Error ? error.message : String(error),
+      500
+    );
   }
-})
+});

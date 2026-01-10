@@ -11,7 +11,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import { Colors, Typography, BorderRadius, Spacing } from '@/constants/theme';
+import { Colors, Brand, Typography, BorderRadius, Spacing } from '@/constants/theme';
 
 type ButtonStatus = 'idle' | 'loading' | 'success';
 
@@ -201,7 +201,7 @@ export const AnimatedButton = forwardRef<AnimatedButtonRef, AnimatedButtonProps>
                     transition={SPRING_CONFIG}
                     style={styles.checkContainer}
                   >
-                    <Feather name="check" size={14} color={Colors.white} />
+                    <Feather name="check" size={14} color={Brand.buttonPrimaryText} />
                   </MotiView>
                 )}
               </AnimatePresence>
@@ -227,16 +227,16 @@ const styles = StyleSheet.create({
     minHeight: 48,
   },
   buttonIdle: {
-    backgroundColor: Colors.black,
+    backgroundColor: Brand.buttonPrimary,
   },
   buttonActive: {
     backgroundColor: Colors.gray[200],
   },
   buttonPressed: {
-    backgroundColor: Colors.gray[800],
+    backgroundColor: Colors.gray[700],
   },
   buttonDisabled: {
-    backgroundColor: Colors.gray[400],
+    backgroundColor: Colors.gray[300],
   },
   textContainer: {
     flexDirection: 'row',
@@ -254,7 +254,7 @@ const styles = StyleSheet.create({
     fontSize: Typography.size.base,
   },
   textIdle: {
-    color: Colors.white,
+    color: Brand.buttonPrimaryText,
   },
   textActive: {
     color: Colors.gray[600],
@@ -272,13 +272,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 3,
-    borderColor: Colors.gray[100],
+    borderColor: Brand.background,
   },
   badgeLoading: {
     backgroundColor: Colors.gray[200],
   },
   badgeSuccess: {
-    backgroundColor: Colors.black,
+    backgroundColor: Brand.buttonPrimary,
   },
   spinnerContainer: {
     width: 18,

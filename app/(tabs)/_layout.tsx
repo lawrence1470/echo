@@ -260,8 +260,8 @@ export default function TabLayout() {
     <Tabs
       screenOptions={{
         headerShown: false,
+        sceneStyle: { zIndex: 0 },
       }}
-      sceneContainerStyle={{ zIndex: 0 }}
       tabBar={(props) => <FluidTabBar {...props} />}
     >
       <Tabs.Screen name="index" />
@@ -287,8 +287,8 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     alignItems: 'center',
-    zIndex: 999,
-    elevation: 999,
+    zIndex: 10,
+    elevation: 10,
   },
 
   // Bar container - connects to bottom

@@ -1,9 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
-import { Linking, AppState, AppStateStatus } from 'react-native';
-import {
-  getRecordingPermissionsAsync,
-  requestRecordingPermissionsAsync
-} from 'expo-audio';
+import { Linking, AppState, AppStateStatus, Platform, PermissionsAndroid } from 'react-native';
+import { Audio } from 'expo-av';
 
 type PermissionStatus = 'undetermined' | 'granted' | 'denied' | 'checking';
 
@@ -21,12 +18,15 @@ export function useMicrophonePermission(): UseMicrophonePermissionResult {
 
   const checkPermission = useCallback(async () => {
     try {
-      const { status: permStatus, granted } = await getRecordingPermissionsAsync();
-      if (granted) {
+      const { status: permStatus } = await Audio.getPermissionsAsync();
+      console.log('[Permission] Check result:', permStatus);
+
+      if (permStatus === 'granted') {
         setStatus('granted');
       } else if (permStatus === 'denied') {
         setStatus('denied');
       } else {
+        // 'undetermined' - prompt hasn't been shown yet
         setStatus('undetermined');
       }
     } catch (error) {
@@ -53,7 +53,21 @@ export function useMicrophonePermission(): UseMicrophonePermissionResult {
 
   const requestPermission = useCallback(async (): Promise<boolean> => {
     try {
-      const { granted } = await requestRecordingPermissionsAsync();
+      // On Android, we need to explicitly request if not granted
+      if (Platform.OS === 'android') {
+        const result = await PermissionsAndroid.request(
+          PermissionsAndroid.PERMISSIONS.RECORD_AUDIO,
+        );
+        const granted = result === PermissionsAndroid.RESULTS.GRANTED;
+        setStatus(granted ? 'granted' : 'denied');
+        return granted;
+      }
+
+      // On iOS, use expo-av's permission request
+      const { status: permStatus } = await Audio.requestPermissionsAsync();
+      console.log('[Permission] Request result:', permStatus);
+
+      const granted = permStatus === 'granted';
       setStatus(granted ? 'granted' : 'denied');
       return granted;
     } catch (error) {

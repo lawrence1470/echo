@@ -8,10 +8,13 @@ import { supabase } from '@/lib/supabase';
 
 interface DiaryEntry {
   id: string;
-  transcription: string;
-  category: string;
-  created_at: string;
-  duration_ms: number;
+  transcription: string | null;
+  category: string | null;
+  created_at: string | null;
+  duration_ms: number | null;
+  title: string | null;
+  sentiment_score: number | null;
+  sentiment_label: string | null;
 }
 
 export default function EntryDetailScreen() {
@@ -59,7 +62,7 @@ export default function EntryDetailScreen() {
     );
   }
 
-  const date = new Date(entry.created_at);
+  const date = entry.created_at ? new Date(entry.created_at) : new Date();
   const formattedDate = date.toLocaleDateString('en-US', {
     weekday: 'long',
     year: 'numeric',

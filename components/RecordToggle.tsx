@@ -1,4 +1,4 @@
-import { Pressable, View, Text, StyleSheet } from 'react-native';
+import { TouchableOpacity, View, Text, StyleSheet } from 'react-native';
 import Animated, { useAnimatedStyle, withTiming, Easing } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
 import { Brand, Typography, Spacing, Shadows } from '@/constants/theme';
@@ -24,6 +24,7 @@ export default function RecordToggle({ isRecording, duration, onToggle, disabled
   };
 
   const handlePress = () => {
+    console.log('🔴 RecordToggle pressed, disabled:', disabled);
     if (disabled) return;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     onToggle();
@@ -55,17 +56,18 @@ export default function RecordToggle({ isRecording, duration, onToggle, disabled
       </View>
 
       {/* Horizontal pill toggle */}
-      <Pressable
+      <TouchableOpacity
         onPress={handlePress}
         disabled={disabled}
-        style={({ pressed }) => [
+        activeOpacity={0.7}
+        hitSlop={{ top: 20, bottom: 20, left: 20, right: 20 }}
+        style={[
           styles.pill,
-          pressed && !disabled && styles.pillPressed,
           disabled && styles.pillDisabled,
         ]}
       >
         <Animated.View style={[styles.dot, disabled && styles.dotDisabled, dotAnimatedStyle]} />
-      </Pressable>
+      </TouchableOpacity>
     </View>
   );
 }

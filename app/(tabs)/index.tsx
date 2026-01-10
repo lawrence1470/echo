@@ -14,7 +14,7 @@ import Animated, {
   withTiming,
   Easing,
   runOnJS,
-  SpringConfig,
+  WithSpringConfig,
 } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
 import { Brand, Typography, Spacing, BorderRadius } from '@/constants/theme';
@@ -58,7 +58,7 @@ const ANIMATION = {
   // Press animation
   press: {
     scale: 0.96,
-    spring: { damping: 15, stiffness: 400 } as SpringConfig,
+    spring: { damping: 15, stiffness: 400 } as WithSpringConfig,
   },
 } as const;
 
@@ -69,9 +69,9 @@ const ANIMATION = {
 interface DiaryEntry {
   id: string;
   title: string | null;
-  transcription: string;
-  category: string;
-  created_at: string;
+  transcription: string | null;
+  category: string | null;
+  created_at: string | null;
   sentiment_score: number | null;
   sentiment_label: string | null;
 }
@@ -119,6 +119,14 @@ function YearIndicator({ year, direction }: YearIndicatorProps) {
 
   const flipOut = (dir: 'up' | 'down') => {
     'worklet';
+    const initialValues = {
+      opacity: 1,
+      transform: [
+        { perspective: 500 },
+        { rotateX: '0deg' },
+        { translateY: 0 },
+      ],
+    };
     const animations = {
       opacity: withTiming(0, { duration: 200, easing: Easing.in(Easing.cubic) }),
       transform: [
@@ -127,7 +135,7 @@ function YearIndicator({ year, direction }: YearIndicatorProps) {
         { translateY: withTiming(dir === 'up' ? 20 : -20, { duration: 250 }) },
       ],
     };
-    return { animations };
+    return { initialValues, animations };
   };
 
   return (
@@ -186,17 +194,20 @@ function EntryCard({ entry, index, scrollY, onPress }: EntryCardProps) {
     };
   });
 
-  const formattedDate = new Date(entry.created_at).toLocaleDateString('en-US', {
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-  });
+  const formattedDate = entry.created_at
+    ? new Date(entry.created_at).toLocaleDateString('en-US', {
+        weekday: 'short',
+        month: 'short',
+        day: 'numeric',
+      })
+    : 'No date';
 
   // Use title if available, otherwise fallback to transcription preview
   const title = entry.title || 'Untitled Entry';
-  const preview = entry.transcription.length > 80
-    ? `${entry.transcription.substring(0, 80)}...`
-    : entry.transcription;
+  const transcription = entry.transcription || '';
+  const preview = transcription.length > 80
+    ? `${transcription.substring(0, 80)}...`
+    : transcription;
 
   // Check if this card is the active/centered one
   const isActive = useCallback(() => {
@@ -269,7 +280,7 @@ export default function EntriesScreen() {
 
   // Update year based on active entry
   const updateYear = useCallback((index: number) => {
-    if (index >= 0 && index < entries.length) {
+    if (index >= 0 && index < entries.length && entries[index].created_at) {
       const entryYear = new Date(entries[index].created_at).getFullYear();
       if (entryYear !== previousYearRef.current) {
         // Determine direction: scrolling to older = down, newer = up
@@ -348,7 +359,7 @@ export default function EntriesScreen() {
     if (!entriesResult.error && entriesResult.data) {
       setEntries(entriesResult.data);
       // Set initial year from first entry
-      if (entriesResult.data.length > 0) {
+      if (entriesResult.data.length > 0 && entriesResult.data[0].created_at) {
         const firstYear = new Date(entriesResult.data[0].created_at).getFullYear();
         setCurrentYear(firstYear);
         previousYearRef.current = firstYear;
@@ -380,7 +391,7 @@ export default function EntriesScreen() {
     const now = new Date();
     const weekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
     const entriesThisWeek = entries.filter(e =>
-      new Date(e.created_at) >= weekAgo
+      e.created_at && new Date(e.created_at) >= weekAgo
     ).length;
 
     if (entriesThisWeek === 0) {

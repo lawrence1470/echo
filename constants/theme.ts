@@ -1,5 +1,5 @@
 /**
- * Forge Design System
+ * Echo Design System
  * Premium B&W dark theme with Urbanist typography
  */
 

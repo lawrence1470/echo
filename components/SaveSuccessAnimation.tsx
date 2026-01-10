@@ -58,9 +58,8 @@ export default function SaveSuccessAnimation({
             style={styles.topContainer}
           >
             <MotiText
-              animate={{ color: "#000" }}
               transition={{ type: "timing", duration: _duration }}
-              style={styles.title}
+              style={[styles.title, { color: "#000" }]}
             >
               Saving...
             </MotiText>
@@ -75,16 +74,14 @@ export default function SaveSuccessAnimation({
             style={styles.topContainer}
           >
             <MotiText
-              animate={{ color: "#fff" }}
               transition={{ type: "timing", duration: _duration }}
-              style={styles.title}
+              style={[styles.title, { color: "#fff" }]}
             >
               Saved!
             </MotiText>
             <MotiText
-              animate={{ color: "#fff" }}
               transition={{ type: "timing", duration: _duration }}
-              style={styles.subtitle}
+              style={[styles.subtitle, { color: "#fff" }]}
             >
               Your entry is safe
             </MotiText>
@@ -142,9 +139,8 @@ export default function SaveSuccessAnimation({
           style={styles.streakContainer}
         >
           <MotiText
-            animate={{ color: isExpanded ? "#fff" : "#000" }}
             transition={{ type: "timing", duration: _duration }}
-            style={styles.streakLabel}
+            style={[styles.streakLabel, { color: isExpanded ? "#fff" : "#000" }]}
           >
             STREAK
           </MotiText>
@@ -164,7 +160,6 @@ export default function SaveSuccessAnimation({
                       animate={{
                         opacity: 1,
                         translateY: 0,
-                        color: "#fff",
                       }}
                       exit={{
                         opacity: 0,
@@ -175,7 +170,7 @@ export default function SaveSuccessAnimation({
                         duration: _duration,
                         delay: index * 50,
                       }}
-                      style={styles.counter}
+                      style={[styles.counter, { color: "#fff" }]}
                     >
                       {digit}
                     </MotiText>
@@ -184,9 +179,8 @@ export default function SaveSuccessAnimation({
               ))}
           </View>
           <MotiText
-            animate={{ color: isExpanded ? "rgba(255,255,255,0.7)" : "#000" }}
             transition={{ type: "timing", duration: _duration }}
-            style={styles.daysLabel}
+            style={[styles.daysLabel, { color: isExpanded ? "rgba(255,255,255,0.7)" : "#000" }]}
           >
             {streak === 1 ? "day" : "days"}
           </MotiText>

@@ -54,7 +54,7 @@ export function useEmotionQuadrants(): UseEmotionQuadrantsResult {
       );
 
       if (rpcError) throw rpcError;
-      setData(result as EmotionQuadrantData);
+      setData(result as unknown as EmotionQuadrantData);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to fetch data');
     } finally {
