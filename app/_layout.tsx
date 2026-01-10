@@ -10,9 +10,46 @@ import {
 } from '@expo-google-fonts/urbanist';
 import { useEffect, useState } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import Constants from 'expo-constants';
+import * as Sentry from '@sentry/react-native';
+
 import { Brand } from '@/constants/theme';
 import { AuthProvider, useAuth } from '@/contexts/AuthContext';
 import { Preloader } from '@/components/Preloader';
+
+// Initialize Sentry before any other code runs
+const sentryEnvironment = Constants.expoConfig?.extra?.sentryEnvironment ?? 'development';
+
+Sentry.init({
+  dsn: process.env.EXPO_PUBLIC_SENTRY_DSN,
+
+  // Environment from app.config.ts
+  environment: sentryEnvironment,
+
+  // Only enable in non-development builds
+  enabled: sentryEnvironment !== 'development',
+
+  // Performance monitoring - lower sample rate in production
+  tracesSampleRate: sentryEnvironment === 'production' ? 0.2 : 1.0,
+
+  // Debug mode for preview builds to verify setup
+  debug: sentryEnvironment === 'preview',
+
+  // Native crash handling
+  enableNative: true,
+  enableNativeCrashHandling: true,
+
+  // App lifecycle tracking
+  enableAutoSessionTracking: true,
+
+  // Filter out development noise
+  beforeSend: (event) => {
+    if (sentryEnvironment === 'development') {
+      return null;
+    }
+    return event;
+  },
+});
 
 SplashScreen.preventAutoHideAsync();
 
@@ -35,6 +72,18 @@ function RootLayoutNav() {
     }
   }, [session, isLoading, segments]);
 
+  // Set user context when authenticated
+  useEffect(() => {
+    if (session?.user) {
+      Sentry.setUser({
+        id: session.user.id,
+        email: session.user.email,
+      });
+    } else {
+      Sentry.setUser(null);
+    }
+  }, [session]);
+
   return (
     <Stack
       screenOptions={{
@@ -56,7 +105,7 @@ function RootLayoutNav() {
   );
 }
 
-export default function RootLayout() {
+function RootLayout() {
   const [fontsLoaded] = useFonts({
     Urbanist_400Regular,
     Urbanist_500Medium,
@@ -98,3 +147,6 @@ export default function RootLayout() {
     </GestureHandlerRootView>
   );
 }
+
+// Wrap with Sentry error boundary for automatic error capture
+export default Sentry.wrap(RootLayout);
