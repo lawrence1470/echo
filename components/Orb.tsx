@@ -7,7 +7,7 @@ import {
   Fill,
   useClock,
 } from '@shopify/react-native-skia';
-import { SharedValue, useDerivedValue } from 'react-native-reanimated';
+import { SharedValue, useDerivedValue, useSharedValue } from 'react-native-reanimated';
 
 // SKSL shader with organic cellular blobs
 const skslSource = Skia.RuntimeEffect.Make(`
@@ -278,26 +278,22 @@ interface OrbProps {
 export default function Orb({ intensity, size = 250, isRecording = false }: OrbProps) {
   const clock = useClock();
 
-  const time = useDerivedValue(() => {
-    return clock.value / 1000;
-  }, [clock]);
+  // Stable fallback SharedValue for optional intensity prop
+  // This prevents conditional SharedValue creation which causes threading issues
+  const fallbackIntensity = useSharedValue(0);
+  const safeIntensity = intensity ?? fallbackIntensity;
 
-  const intensityValue = useDerivedValue(() => {
-    return intensity?.value ?? 0;
-  }, [intensity]);
-
-  const isRecordingValue = useDerivedValue(() => {
-    return isRecording ? 1 : 0;
-  }, [isRecording]);
-
+  // Single useDerivedValue with worklet directive to avoid nested derived value crashes
+  // The 'worklet' directive ensures this runs on the UI thread safely
   const uniforms = useDerivedValue(() => {
+    'worklet';
     return {
-      uTime: time.value,
-      uIntensity: intensityValue.value,
-      uIsRecording: isRecordingValue.value,
-      uResolution: [size, size],
+      uTime: clock.value / 1000,
+      uIntensity: safeIntensity.value,
+      uIsRecording: isRecording ? 1 : 0,
+      uResolution: [size, size] as [number, number],
     };
-  }, [time, intensityValue, isRecordingValue, size]);
+  }, [clock, safeIntensity, isRecording, size]);
 
   return (
     <View style={[styles.container, { width: size, height: size }]}>

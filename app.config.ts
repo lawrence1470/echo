@@ -84,7 +84,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       "@sentry/react-native/expo",
       {
         url: "https://sentry.io/",
-        project: "echo",
+        project: "react-native",
         organization: "echo-s4",
       },
     ],
