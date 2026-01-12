@@ -22,13 +22,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     // Get initial session
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      setSession(session);
+    supabase.auth.getSession().then(({ data: { session }, error }) => {
+      if (error) {
+        // Handle invalid refresh token by clearing the session
+        console.warn('[AuthContext] Session error:', error.message);
+        setSession(null);
+      } else {
+        setSession(session);
+      }
       setIsLoading(false);
     });
 
     // Listen for auth changes
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'TOKEN_REFRESHED') {
+        console.log('[AuthContext] Token refreshed');
+      } else if (event === 'SIGNED_OUT') {
+        console.log('[AuthContext] User signed out');
+      }
       setSession(session);
     });
 
