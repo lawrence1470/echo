@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useState, useEffect } from 'react';
 import { View, Text, StyleSheet, Dimensions, TouchableOpacity } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
@@ -7,11 +7,13 @@ import Animated, {
   SlideOutLeft,
   SlideInLeft,
   SlideOutRight,
+  FadeOut,
 } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 
 import Orb from '@/components/Orb';
 import StaticLiveWaveform from '@/components/StaticLiveWaveform';
+import EncryptionAnimation from '@/components/EncryptionAnimation';
 import { AnimatedButton } from '@/components/AnimatedButton';
 import { useOnboardingStatus } from '@/contexts/OnboardingContext';
 import { Brand, Typography, Spacing, Colors } from '@/constants/theme';
@@ -24,6 +26,7 @@ interface OnboardingStep {
   icon?: keyof typeof Ionicons.glyphMap;
   showOrb?: boolean;
   showWaveform?: boolean;
+  showEncryption?: boolean;
 }
 
 const ONBOARDING_STEPS: OnboardingStep[] = [
@@ -43,7 +46,7 @@ const ONBOARDING_STEPS: OnboardingStep[] = [
     title: 'Your thoughts stay private',
     description:
       'Your conversations are encrypted and secure. This is your safe space to express yourself freely.',
-    icon: 'lock-closed-outline',
+    showEncryption: true,
   },
 ];
 
@@ -51,6 +54,14 @@ export default function OnboardingScreen() {
   const router = useRouter();
   const { markOnboardingComplete } = useOnboardingStatus();
   const [currentStep, setCurrentStep] = useState(0);
+  const [hasInitialized, setHasInitialized] = useState(false);
+  const [isExiting, setIsExiting] = useState(false);
+
+  // Skip entering animation on initial mount to avoid conflict with screen fade transition
+  useEffect(() => {
+    const timer = setTimeout(() => setHasInitialized(true), 50);
+    return () => clearTimeout(timer);
+  }, []);
 
   const isFirstStep = currentStep === 0;
   const isLastStep = currentStep === ONBOARDING_STEPS.length - 1;
@@ -72,15 +83,23 @@ export default function OnboardingScreen() {
 
   const handleSuccess = useCallback(() => {
     if (isLastStep) {
-      router.replace('/(tabs)');
+      // Start fade-out animation, navigate after it completes
+      setIsExiting(true);
+      setTimeout(() => {
+        router.replace('/(tabs)');
+      }, 300); // Match FadeOut duration
     } else {
       setCurrentStep((prev) => prev + 1);
     }
   }, [isLastStep, router]);
 
   return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.content}>
+    <Animated.View
+      style={{ flex: 1 }}
+      exiting={isExiting ? FadeOut.duration(300) : undefined}
+    >
+      <SafeAreaView style={styles.container}>
+        <View style={styles.content}>
         {/* Header with Back Button */}
         <View style={styles.header}>
           {!isFirstStep ? (
@@ -110,28 +129,39 @@ export default function OnboardingScreen() {
         <View style={styles.contentArea}>
           <Animated.View
             key={currentStep}
-            entering={SlideInRight.duration(300)}
+            entering={hasInitialized ? SlideInRight.duration(300) : undefined}
             exiting={SlideOutLeft.duration(300)}
             style={styles.stepContent}
           >
-            {/* Visual Element */}
+            {/* Visual Element - all elements normalized to 140px height */}
             <View style={styles.visualContainer}>
               {step.showWaveform ? (
-                <StaticLiveWaveform
-                  width={240}
-                  height={100}
-                  barWidth={4}
-                  barGap={3}
-                  barRadius={2}
-                  barColor={Colors.gray[800]}
-                />
+                <View style={styles.visualElement}>
+                  <StaticLiveWaveform
+                    width={240}
+                    height={140}
+                    barWidth={4}
+                    barGap={3}
+                    barRadius={2}
+                    barColor={Colors.gray[800]}
+                  />
+                </View>
               ) : step.showOrb ? (
-                <Orb
-                  size={140}
-                  isRecording={false}
-                />
+                <View style={styles.visualElement}>
+                  <Orb
+                    size={140}
+                    isRecording={false}
+                  />
+                </View>
+              ) : step.showEncryption ? (
+                <View style={styles.visualElement}>
+                  <EncryptionAnimation
+                    size={140}
+                    color={Colors.gray[800]}
+                  />
+                </View>
               ) : step.icon ? (
-                <View style={styles.iconContainer}>
+                <View style={[styles.iconContainer, styles.visualElement]}>
                   <Ionicons name={step.icon} size={64} color={Colors.gray[800]} />
                 </View>
               ) : null}
@@ -157,8 +187,9 @@ export default function OnboardingScreen() {
             instant={!isLastStep}
           />
         </View>
-      </View>
-    </SafeAreaView>
+        </View>
+      </SafeAreaView>
+    </Animated.View>
   );
 }
 
@@ -211,15 +242,20 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   visualContainer: {
-    height: 180,
+    height: 140,
     justifyContent: 'center',
     alignItems: 'center',
     marginBottom: Spacing.xl,
   },
+  visualElement: {
+    height: 140,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
   iconContainer: {
-    width: 120,
-    height: 120,
-    borderRadius: 60,
+    width: 140,
+    height: 140,
+    borderRadius: 70,
     backgroundColor: Colors.gray[100],
     justifyContent: 'center',
     alignItems: 'center',
