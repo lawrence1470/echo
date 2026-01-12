@@ -52,6 +52,26 @@ function ensureFrameSize(frame: Frame, rows: number, cols: number): Frame {
   return result;
 }
 
+// Calculate average brightness of a frame (0-1)
+function calculateFrameIntensity(frame: Frame): number {
+  let sum = 0;
+  let count = 0;
+  for (const row of frame) {
+    for (const value of row) {
+      sum += value;
+      count++;
+    }
+  }
+  return count > 0 ? sum / count : 0;
+}
+
+// Get haptic style based on frame intensity
+function getHapticStyleForIntensity(intensity: number): Haptics.ImpactFeedbackStyle {
+  if (intensity > 0.15) return Haptics.ImpactFeedbackStyle.Heavy;
+  if (intensity > 0.08) return Haptics.ImpactFeedbackStyle.Medium;
+  return Haptics.ImpactFeedbackStyle.Light;
+}
+
 function useAnimation(
   frames: Frame[] | undefined,
   options: {
@@ -69,11 +89,22 @@ function useAnimation(
   const lastTimeRef = useRef<number>(0);
   const accumulatorRef = useRef<number>(0);
 
-  const triggerHaptic = useCallback(() => {
-    if (options.enableHaptics) {
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    }
-  }, [options.enableHaptics]);
+  // Trigger haptic with intensity-mapped style on key frames only
+  const triggerHaptic = useCallback((frameIdx: number) => {
+    if (!options.enableHaptics || !frames) return;
+
+    // Key frames only: every 4th frame for a 16-frame animation
+    // This creates ~4 haptics per cycle instead of 16
+    const keyFrameInterval = Math.max(1, Math.floor(frames.length / 4));
+    if (frameIdx % keyFrameInterval !== 0) return;
+
+    const frame = frames[frameIdx];
+    if (!frame) return;
+
+    const intensity = calculateFrameIntensity(frame);
+    const hapticStyle = getHapticStyleForIntensity(intensity);
+    Haptics.impactAsync(hapticStyle);
+  }, [options.enableHaptics, frames]);
 
   useEffect(() => {
     if (!frames || frames.length === 0 || !isPlaying) {
@@ -101,7 +132,7 @@ function useAnimation(
               // Schedule callbacks outside of setState to avoid setState-during-render
               setTimeout(() => {
                 options.onFrame?.(0);
-                triggerHaptic();
+                triggerHaptic(0);
               }, 0);
               return 0;
             } else {
@@ -116,7 +147,7 @@ function useAnimation(
           // Schedule callbacks outside of setState
           setTimeout(() => {
             options.onFrame?.(next);
-            triggerHaptic();
+            triggerHaptic(next);
           }, 0);
           return next;
         });
