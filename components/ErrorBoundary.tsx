@@ -1,6 +1,5 @@
 import React, { Component, ReactNode } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import * as Sentry from '@sentry/react-native';
 
 interface Props {
   children: ReactNode;
@@ -23,19 +22,9 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 
   componentDidCatch(error: Error, errorInfo: React.ErrorInfo) {
-    // Report to Sentry with component stack context
-    Sentry.captureException(error, {
-      contexts: {
-        react: {
-          componentStack: errorInfo.componentStack,
-        },
-      },
-    });
-
-    // Keep console logging for development
-    console.log('🚨 ErrorBoundary caught:', error.message);
-    console.log('🚨 Stack:', error.stack);
-    console.log('🚨 Component stack:', errorInfo.componentStack);
+    console.log('ErrorBoundary caught:', error.message);
+    console.log('Stack:', error.stack);
+    console.log('Component stack:', errorInfo.componentStack);
   }
 
   render() {

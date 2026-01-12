@@ -1,16 +1,16 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { View, StyleSheet } from 'react-native';
 import {
   Canvas,
-  Shader,
   Skia,
+  Shader,
   Fill,
   useClock,
 } from '@shopify/react-native-skia';
 import { SharedValue, useDerivedValue, useSharedValue } from 'react-native-reanimated';
 
-// SKSL shader with organic cellular blobs
-const skslSource = Skia.RuntimeEffect.Make(`
+// SKSL shader source code - compiled lazily in component
+const SKSL_SOURCE = `
 uniform float uTime;
 uniform float uIntensity;
 uniform float uIsRecording;
@@ -34,34 +34,61 @@ float noise(vec2 p) {
     mix(dot(hash2(i + vec2(0.0, 0.0)), f - vec2(0.0, 0.0)),
         dot(hash2(i + vec2(1.0, 0.0)), f - vec2(1.0, 0.0)), u.x),
     mix(dot(hash2(i + vec2(0.0, 1.0)), f - vec2(0.0, 1.0)),
-        dot(hash2(i + vec2(1.0, 1.0)), f - vec2(1.0, 1.0)), u.x),
+        dot(hash2(i + vec2(1.0, 1.0)), f - vec2(1.0, 1.1)), u.x),
     u.y
   );
 }
 
-// Fractal noise
-float fbm(vec2 p, int octaves) {
+// Fractal noise - unrolled loop for SKSL compatibility
+float fbm3(vec2 p) {
   float value = 0.0;
   float amplitude = 0.5;
-  for (int i = 0; i < 6; i++) {
-    if (i >= octaves) break;
-    value += amplitude * noise(p);
-    p *= 2.0;
-    amplitude *= 0.5;
-  }
+  value += amplitude * noise(p); p *= 2.0; amplitude *= 0.5;
+  value += amplitude * noise(p); p *= 2.0; amplitude *= 0.5;
+  value += amplitude * noise(p);
+  return value;
+}
+
+float fbm4(vec2 p) {
+  float value = 0.0;
+  float amplitude = 0.5;
+  value += amplitude * noise(p); p *= 2.0; amplitude *= 0.5;
+  value += amplitude * noise(p); p *= 2.0; amplitude *= 0.5;
+  value += amplitude * noise(p); p *= 2.0; amplitude *= 0.5;
+  value += amplitude * noise(p);
+  return value;
+}
+
+float fbm5(vec2 p) {
+  float value = 0.0;
+  float amplitude = 0.5;
+  value += amplitude * noise(p); p *= 2.0; amplitude *= 0.5;
+  value += amplitude * noise(p); p *= 2.0; amplitude *= 0.5;
+  value += amplitude * noise(p); p *= 2.0; amplitude *= 0.5;
+  value += amplitude * noise(p); p *= 2.0; amplitude *= 0.5;
+  value += amplitude * noise(p);
   return value;
 }
 
 // Seamless circular noise
-float circularNoise(float angle, float noiseScale, float timeOffset, int octaves) {
+float circularNoise3(float angle, float noiseScale, float timeOffset) {
   vec2 circlePos = vec2(cos(angle), sin(angle)) * noiseScale;
-  return fbm(circlePos + timeOffset, octaves);
+  return fbm3(circlePos + timeOffset);
+}
+
+float circularNoise4(float angle, float noiseScale, float timeOffset) {
+  vec2 circlePos = vec2(cos(angle), sin(angle)) * noiseScale;
+  return fbm4(circlePos + timeOffset);
+}
+
+float circularNoise5(float angle, float noiseScale, float timeOffset) {
+  vec2 circlePos = vec2(cos(angle), sin(angle)) * noiseScale;
+  return fbm5(circlePos + timeOffset);
 }
 
 // Smooth metaball function - creates organic blob with falloff
 float metaball(vec2 uv, vec2 center, float radius, float softness) {
   float dist = length(uv - center);
-  // Smoother falloff for organic feel
   float blob = radius / (dist + 0.001);
   return pow(clamp(blob, 0.0, 1.0), softness);
 }
@@ -70,9 +97,9 @@ float metaball(vec2 uv, vec2 center, float radius, float softness) {
 float calculateRing(vec2 uv, float baseRad, float thickness, float time, float angle, float intensity) {
   float radius = length(uv);
 
-  float slowNoise = circularNoise(angle, 2.0, time * 0.4, 5);
-  float medNoise = circularNoise(angle * 2.0, 1.5, time * 0.6 + 5.0, 4);
-  float fastNoise = circularNoise(angle * 3.0, 1.0, time * 1.0 + 10.0, 3);
+  float slowNoise = circularNoise5(angle, 2.0, time * 0.4);
+  float medNoise = circularNoise4(angle * 2.0, 1.5, time * 0.6 + 5.0);
+  float fastNoise = circularNoise3(angle * 3.0, 1.0, time * 1.0 + 10.0);
 
   float angularNoise = slowNoise * 0.6 + medNoise * 0.3 + fastNoise * 0.1;
   float distortion = angularNoise * (0.06 + intensity * 0.1);
@@ -94,17 +121,13 @@ vec4 main(vec2 fragCoord) {
   float time = uTime * 0.4;
 
   // === ORGANIC CELLULAR BLOBS ===
-  // Use metaball technique for smooth organic merging
   float cellField = 0.0;
 
-  // 8 cells with varied sizes and organic movement
-  // Each cell has unique movement pattern
-
   // Voice reactivity factors
-  float sizeBoost = 1.0 + uIntensity * 0.8;        // Cells grow with voice
-  float speedBoost = 1.0 + uIntensity * 2.0;       // Movement speeds up
-  float pulseBoost = 1.0 + uIntensity * 1.5;       // Pulsing intensifies
-  float spreadBoost = 1.0 + uIntensity * 0.4;      // Cells spread outward
+  float sizeBoost = 1.0 + uIntensity * 0.8;
+  float speedBoost = 1.0 + uIntensity * 2.0;
+  float pulseBoost = 1.0 + uIntensity * 1.5;
+  float spreadBoost = 1.0 + uIntensity * 0.4;
 
   // Cell 1 - Large, slow drifter
   float pulse1 = 1.0 + sin(uTime * 0.8 * speedBoost) * 0.15 * pulseBoost;
@@ -175,7 +198,7 @@ vec4 main(vec2 fragCoord) {
   float cells = smoothstep(cellThreshold - 0.15, cellThreshold + 0.1, cellField);
 
   // Add subtle internal membrane texture
-  float membrane = fbm(uv * 8.0 + uTime * 0.2, 3);
+  float membrane = fbm3(uv * 8.0 + uTime * 0.2);
   cells *= 0.85 + membrane * 0.15;
 
   // === BREATHING ANIMATION ===
@@ -193,8 +216,8 @@ vec4 main(vec2 fragCoord) {
   float outerGhost = calculateRing(uv, baseRadius + 0.035, ringThickness * 0.6, time * 1.2, angle, uIntensity * 0.7) * 0.2;
 
   // Glow calculations
-  float slowNoise = circularNoise(angle, 2.0, time * 0.4, 5);
-  float medNoise = circularNoise(angle * 2.0, 1.5, time * 0.6 + 5.0, 4);
+  float slowNoise = circularNoise5(angle, 2.0, time * 0.4);
+  float medNoise = circularNoise4(angle * 2.0, 1.5, time * 0.6 + 5.0);
   float angularNoise = slowNoise * 0.7 + medNoise * 0.3;
   float distortion = angularNoise * (0.06 + uIntensity * 0.1);
   float distortedRadius = baseRadius + distortion;
@@ -229,21 +252,21 @@ vec4 main(vec2 fragCoord) {
   totalAlpha += centerFill;
 
   // === COLOR GRADIENT ===
-  vec3 darkColor = vec3(0.55);   // Darker gray for depth
-  vec3 midColor = vec3(0.78);    // Medium gray
-  vec3 lightColor = vec3(0.95);  // Near white for highlights
+  vec3 darkColor = vec3(0.55);
+  vec3 midColor = vec3(0.78);
+  vec3 lightColor = vec3(0.95);
 
   // Recording tint
   vec3 recordingTint = vec3(0.96, 0.98, 1.0) * uIsRecording + vec3(1.0) * (1.0 - uIsRecording);
 
   // Create grayscale from effects
   float grayscale = 0.4;
-  grayscale += (1.0 - radius) * 0.25;           // Brighter toward center
-  grayscale += cells * 0.35;                     // Cells are brighter
-  grayscale += cellEdgeGlow * 0.2;              // Cell edges glow
-  grayscale += (glow1 + glow2) * 0.12;          // Ring glow
-  grayscale -= combinedRings * 0.08;            // Ring slightly darker
-  grayscale += uIntensity * 0.12;               // Voice brightens
+  grayscale += (1.0 - radius) * 0.25;
+  grayscale += cells * 0.35;
+  grayscale += cellEdgeGlow * 0.2;
+  grayscale += (glow1 + glow2) * 0.12;
+  grayscale -= combinedRings * 0.08;
+  grayscale += uIntensity * 0.12;
   grayscale = clamp(grayscale, 0.0, 1.0);
 
   // Apply 3-color ramp
@@ -267,7 +290,7 @@ vec4 main(vec2 fragCoord) {
 
   return vec4(color * totalAlpha, totalAlpha);
 }
-`)!;
+`;
 
 interface OrbProps {
   intensity?: SharedValue<number>;
@@ -278,13 +301,21 @@ interface OrbProps {
 export default function Orb({ intensity, size = 250, isRecording = false }: OrbProps) {
   const clock = useClock();
 
+  // Compile shader lazily inside component to avoid module-level GL context issues
+  const skslSource = useMemo(() => {
+    try {
+      return Skia.RuntimeEffect.Make(SKSL_SOURCE);
+    } catch (e) {
+      console.error('Failed to compile Orb shader:', e);
+      return null;
+    }
+  }, []);
+
   // Stable fallback SharedValue for optional intensity prop
-  // This prevents conditional SharedValue creation which causes threading issues
   const fallbackIntensity = useSharedValue(0);
   const safeIntensity = intensity ?? fallbackIntensity;
 
-  // Single useDerivedValue with worklet directive to avoid nested derived value crashes
-  // The 'worklet' directive ensures this runs on the UI thread safely
+  // Single useDerivedValue with worklet directive
   const uniforms = useDerivedValue(() => {
     'worklet';
     return {
@@ -294,6 +325,11 @@ export default function Orb({ intensity, size = 250, isRecording = false }: OrbP
       uResolution: [size, size] as [number, number],
     };
   }, [clock, safeIntensity, isRecording, size]);
+
+  // Fallback to empty view if shader failed to compile
+  if (!skslSource) {
+    return <View style={[styles.container, { width: size, height: size }]} />;
+  }
 
   return (
     <View style={[styles.container, { width: size, height: size }]}>

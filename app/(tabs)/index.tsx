@@ -15,6 +15,8 @@ import Animated, {
   Easing,
   runOnJS,
   WithSpringConfig,
+  FadeIn,
+  FadeOut,
 } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
 import { Brand, Typography, Spacing, BorderRadius, Colors } from '@/constants/theme';
@@ -91,58 +93,15 @@ const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
 interface YearIndicatorProps {
   year: number;
-  direction: 'up' | 'down';
 }
 
-function YearIndicator({ year, direction }: YearIndicatorProps) {
-  // Calendar page flip effect
-  const flipIn = (dir: 'up' | 'down') => {
-    'worklet';
-    const initialValues = {
-      opacity: 0,
-      transform: [
-        { perspective: 500 },
-        { rotateX: dir === 'up' ? '-90deg' : '90deg' },
-        { translateY: dir === 'up' ? -20 : 20 },
-      ],
-    };
-    const animations = {
-      opacity: withTiming(1, { duration: 300, easing: Easing.out(Easing.cubic) }),
-      transform: [
-        { perspective: 500 },
-        { rotateX: withSpring('0deg', { damping: 15, stiffness: 150 }) },
-        { translateY: withSpring(0, { damping: 15, stiffness: 150 }) },
-      ],
-    };
-    return { initialValues, animations };
-  };
-
-  const flipOut = (dir: 'up' | 'down') => {
-    'worklet';
-    const initialValues = {
-      opacity: 1,
-      transform: [
-        { perspective: 500 },
-        { rotateX: '0deg' },
-        { translateY: 0 },
-      ],
-    };
-    const animations = {
-      opacity: withTiming(0, { duration: 200, easing: Easing.in(Easing.cubic) }),
-      transform: [
-        { perspective: 500 },
-        { rotateX: withTiming(dir === 'up' ? '90deg' : '-90deg', { duration: 250 }) },
-        { translateY: withTiming(dir === 'up' ? 20 : -20, { duration: 250 }) },
-      ],
-    };
-    return { initialValues, animations };
-  };
-
+function YearIndicator({ year }: YearIndicatorProps) {
+  // Simple fade animation for year changes - avoids complex worklet serialization issues
   return (
     <Animated.Text
       key={year}
-      entering={() => flipIn(direction)}
-      exiting={() => flipOut(direction)}
+      entering={FadeIn.duration(300)}
+      exiting={FadeOut.duration(200)}
       style={styles.year}
     >
       {year}
@@ -265,7 +224,6 @@ export default function EntriesScreen() {
   const [entries, setEntries] = useState<DiaryEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [currentYear, setCurrentYear] = useState<number | null>(null);
-  const [yearDirection, setYearDirection] = useState<'up' | 'down'>('down');
   const [weeklyInsight, setWeeklyInsight] = useState<string | null>(null);
   const previousYearRef = useRef<number | null>(null);
 
@@ -283,9 +241,6 @@ export default function EntriesScreen() {
     if (index >= 0 && index < entries.length && entries[index].created_at) {
       const entryYear = new Date(entries[index].created_at).getFullYear();
       if (entryYear !== previousYearRef.current) {
-        // Determine direction: scrolling to older = down, newer = up
-        const direction = previousYearRef.current === null || entryYear < previousYearRef.current ? 'down' : 'up';
-        setYearDirection(direction);
         setCurrentYear(entryYear);
         previousYearRef.current = entryYear;
       }
@@ -437,7 +392,7 @@ export default function EntriesScreen() {
           <Text style={styles.title}>Entries</Text>
           <View style={styles.yearContainer}>
             {currentYear && (
-              <YearIndicator year={currentYear} direction={yearDirection} />
+              <YearIndicator year={currentYear} />
             )}
           </View>
         </View>

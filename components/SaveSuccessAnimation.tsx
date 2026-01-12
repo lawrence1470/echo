@@ -1,8 +1,19 @@
 import { Ionicons } from "@expo/vector-icons";
-import { AnimatePresence, MotiText, MotiView } from "moti";
 import * as React from "react";
 import { useEffect, useState } from "react";
-import { Dimensions, StyleSheet, View } from "react-native";
+import { Dimensions, StyleSheet, View, Text } from "react-native";
+import Animated, {
+  useSharedValue,
+  useAnimatedStyle,
+  withTiming,
+  withDelay,
+  FadeIn,
+  FadeOut,
+  SlideInDown,
+  SlideOutUp,
+  ZoomIn,
+  ZoomOut,
+} from "react-native-reanimated";
 import { Brand, Typography, Colors } from "@/constants/theme";
 
 const { width } = Dimensions.get("screen");
@@ -25,10 +36,18 @@ export default function SaveSuccessAnimation({
 }: SaveSuccessAnimationProps) {
   const [phase, setPhase] = useState<'initial' | 'expanded'>('initial');
 
+  // Animated values
+  const circleScale = useSharedValue(1);
+  const mainCircleBg = useSharedValue(0); // 0 = _color, 1 = white
+  const textColorProgress = useSharedValue(0); // 0 = black, 1 = white
+
   useEffect(() => {
     // Start expansion immediately
     const expandTimer = setTimeout(() => {
       setPhase('expanded');
+      circleScale.value = withTiming(12, { duration: _duration * 1.4 });
+      mainCircleBg.value = withTiming(1, { duration: _duration });
+      textColorProgress.value = withTiming(1, { duration: _duration * 0.7 });
     }, 100);
 
     // Call onComplete after animation + delay
@@ -40,151 +59,110 @@ export default function SaveSuccessAnimation({
       clearTimeout(expandTimer);
       clearTimeout(completeTimer);
     };
-  }, [delay, onComplete]);
+  }, [delay, onComplete, circleScale, mainCircleBg, textColorProgress]);
 
   const isExpanded = phase === 'expanded';
+
+  const backgroundCircleStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: circleScale.value }],
+  }));
+
+  const mainCircleStyle = useAnimatedStyle(() => ({
+    backgroundColor: mainCircleBg.value === 0 ? _color :
+      `rgba(${Math.round(46 + (255 - 46) * mainCircleBg.value)}, ${Math.round(46 + (255 - 46) * mainCircleBg.value)}, ${Math.round(46 + (255 - 46) * mainCircleBg.value)}, 1)`,
+  }));
 
   return (
     <View style={styles.container}>
       {/* Text at top */}
-      <AnimatePresence exitBeforeEnter>
-        {!isExpanded ? (
-          <MotiView
-            key="saving"
-            from={{ translateY: 10, opacity: 0 }}
-            animate={{ translateY: 0, opacity: 1 }}
-            exit={{ translateY: -10, opacity: 0 }}
-            transition={{ type: "timing", duration: _duration * 0.7 }}
-            style={styles.topContainer}
-          >
-            <MotiText
-              transition={{ type: "timing", duration: _duration }}
-              style={[styles.title, { color: "#000" }]}
-            >
-              Saving...
-            </MotiText>
-          </MotiView>
-        ) : (
-          <MotiView
-            key="saved"
-            from={{ translateY: 10, opacity: 0 }}
-            animate={{ translateY: 0, opacity: 1 }}
-            exit={{ translateY: -10, opacity: 0 }}
-            transition={{ type: "timing", duration: _duration * 0.7 }}
-            style={styles.topContainer}
-          >
-            <MotiText
-              transition={{ type: "timing", duration: _duration }}
-              style={[styles.title, { color: "#fff" }]}
-            >
-              Saved!
-            </MotiText>
-            <MotiText
-              transition={{ type: "timing", duration: _duration }}
-              style={[styles.subtitle, { color: "#fff" }]}
-            >
-              Your entry is safe
-            </MotiText>
-          </MotiView>
-        )}
-      </AnimatePresence>
+      {!isExpanded ? (
+        <Animated.View
+          key="saving"
+          entering={SlideInDown.duration(_duration * 0.7)}
+          exiting={SlideOutUp.duration(_duration * 0.7)}
+          style={styles.topContainer}
+        >
+          <Text style={[styles.title, { color: "#000" }]}>
+            Saving...
+          </Text>
+        </Animated.View>
+      ) : (
+        <Animated.View
+          key="saved"
+          entering={SlideInDown.duration(_duration * 0.7)}
+          style={styles.topContainer}
+        >
+          <Text style={[styles.title, { color: "#fff" }]}>
+            Saved!
+          </Text>
+          <Text style={[styles.subtitle, { color: "#fff" }]}>
+            Your entry is safe
+          </Text>
+        </Animated.View>
+      )}
 
       {/* Circle animation */}
       <View style={styles.circleContainer}>
         {/* Expanding background circle */}
-        <MotiView
-          animate={{ scale: isExpanded ? 12 : 1 }}
-          transition={{ type: "timing", duration: _duration * 1.4 }}
-          style={styles.backgroundCircle}
+        <Animated.View
+          style={[styles.backgroundCircle, backgroundCircleStyle]}
         />
 
         {/* Main circle with checkmark */}
-        <MotiView
-          animate={{ backgroundColor: isExpanded ? "#fff" : _color }}
-          transition={{ type: "timing", duration: _duration }}
-          style={styles.mainCircle}
+        <Animated.View
+          style={[styles.mainCircle, mainCircleStyle]}
         >
-          <AnimatePresence exitBeforeEnter>
-            {!isExpanded ? (
-              <MotiView
-                key="checkWhite"
-                from={{ opacity: 0, scale: 0.5 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0 }}
-                transition={{ type: "timing", duration: _duration / 2 }}
-              >
-                <Ionicons name="checkmark" size={_size / 2} color="white" />
-              </MotiView>
-            ) : (
-              <MotiView
-                key="checkGreen"
-                from={{ opacity: 0, scale: 0.5 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0 }}
-                transition={{ type: "timing", duration: _duration / 2 }}
-              >
-                <Ionicons name="checkmark" size={_size / 2} color={_color} />
-              </MotiView>
-            )}
-          </AnimatePresence>
-        </MotiView>
+          {!isExpanded ? (
+            <Animated.View
+              key="checkWhite"
+              entering={ZoomIn.duration(_duration / 2)}
+              exiting={FadeOut.duration(_duration / 2)}
+            >
+              <Ionicons name="checkmark" size={_size / 2} color="white" />
+            </Animated.View>
+          ) : (
+            <Animated.View
+              key="checkGreen"
+              entering={ZoomIn.duration(_duration / 2)}
+            >
+              <Ionicons name="checkmark" size={_size / 2} color={_color} />
+            </Animated.View>
+          )}
+        </Animated.View>
       </View>
 
       {/* Streak counter at bottom */}
       {streak > 0 && (
-        <MotiView
-          from={{ opacity: 0, translateY: 20 }}
-          animate={{ opacity: isExpanded ? 1 : 0, translateY: isExpanded ? 0 : 20 }}
-          transition={{ type: "timing", duration: _duration, delay: _duration * 0.5 }}
-          style={styles.streakContainer}
+        <Animated.View
+          entering={FadeIn.delay(_duration * 0.5).duration(_duration)}
+          style={[styles.streakContainer, { opacity: isExpanded ? 1 : 0 }]}
         >
-          <MotiText
-            transition={{ type: "timing", duration: _duration }}
+          <Text
             style={[styles.streakLabel, { color: isExpanded ? "#fff" : "#000" }]}
           >
             STREAK
-          </MotiText>
+          </Text>
           <View style={styles.counterRow}>
             {streak
               .toString()
               .split("")
               .map((digit, index) => (
                 <View key={index} style={styles.digitContainer}>
-                  <AnimatePresence>
-                    <MotiText
-                      key={`digit-${index}-${digit}`}
-                      from={{
-                        opacity: 0,
-                        translateY: _counterSize,
-                      }}
-                      animate={{
-                        opacity: 1,
-                        translateY: 0,
-                      }}
-                      exit={{
-                        opacity: 0,
-                        translateY: -_counterSize,
-                      }}
-                      transition={{
-                        type: "timing",
-                        duration: _duration,
-                        delay: index * 50,
-                      }}
-                      style={[styles.counter, { color: "#fff" }]}
-                    >
-                      {digit}
-                    </MotiText>
-                  </AnimatePresence>
+                  <Animated.Text
+                    entering={SlideInDown.delay(index * 50).duration(_duration)}
+                    style={[styles.counter, { color: "#fff" }]}
+                  >
+                    {digit}
+                  </Animated.Text>
                 </View>
               ))}
           </View>
-          <MotiText
-            transition={{ type: "timing", duration: _duration }}
+          <Text
             style={[styles.daysLabel, { color: isExpanded ? "rgba(255,255,255,0.7)" : "#000" }]}
           >
             {streak === 1 ? "day" : "days"}
-          </MotiText>
-        </MotiView>
+          </Text>
+        </Animated.View>
       )}
     </View>
   );

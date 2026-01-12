@@ -20,13 +20,6 @@ const getScheme = () => {
   return "echo";
 };
 
-// Sentry environment mapping
-const getSentryEnvironment = () => {
-  if (APP_VARIANT === "development") return "development";
-  if (APP_VARIANT === "preview") return "preview";
-  return "production";
-};
-
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
   name: getAppName(),
@@ -36,7 +29,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   icon: "./assets/images/icon.png",
   scheme: getScheme(),
   userInterfaceStyle: "automatic",
-  newArchEnabled: true,
+  newArchEnabled: false,
   ios: {
     supportsTablet: true,
     bundleIdentifier: getBundleIdentifier(),
@@ -80,25 +73,17 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       },
     ],
     "expo-web-browser",
-    [
-      "@sentry/react-native/expo",
-      {
-        url: "https://sentry.io/",
-        project: "react-native",
-        organization: "echo-s4",
-      },
-    ],
+    "expo-audio",
   ],
   experiments: {
     typedRoutes: true,
-    reactCompiler: true,
+    reactCompiler: false,
   },
   extra: {
     router: {},
     eas: {
       projectId: "da33264b-064b-4011-a337-57d25ffbdb22",
     },
-    sentryEnvironment: getSentryEnvironment(),
   },
   owner: "echo-logs",
 });

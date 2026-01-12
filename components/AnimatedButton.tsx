@@ -1,13 +1,18 @@
 import React, { useState, useEffect, useMemo, useCallback, forwardRef, useImperativeHandle } from 'react';
-import { View, Pressable, StyleSheet, ViewStyle } from 'react-native';
-import { MotiView, MotiText, AnimatePresence } from 'moti';
+import { View, Pressable, StyleSheet, ViewStyle, Text } from 'react-native';
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
   withRepeat,
   withTiming,
+  withSpring,
   Easing,
   cancelAnimation,
+  FadeIn,
+  FadeOut,
+  ZoomIn,
+  ZoomOut,
+  interpolateColor,
 } from 'react-native-reanimated';
 import { Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
@@ -29,11 +34,7 @@ interface AnimatedButtonProps {
   onSuccess?: () => void;
 }
 
-const SPRING_CONFIG = {
-  type: 'spring' as const,
-  damping: 30,
-  stiffness: 500,
-};
+const AnimatedText = Animated.createAnimatedComponent(Text);
 
 export const AnimatedButton = forwardRef<AnimatedButtonRef, AnimatedButtonProps>(
   function AnimatedButton(
@@ -49,7 +50,9 @@ export const AnimatedButton = forwardRef<AnimatedButtonRef, AnimatedButtonProps>
     ref
   ) {
   const [status, setStatus] = useState<ButtonStatus>('idle');
+  const [displayText, setDisplayText] = useState(idleText);
   const rotation = useSharedValue(0);
+  const textOpacity = useSharedValue(1);
 
   const text = useMemo(() => {
     switch (status) {
@@ -61,6 +64,20 @@ export const AnimatedButton = forwardRef<AnimatedButtonRef, AnimatedButtonProps>
         return successText;
     }
   }, [status, idleText, loadingText, successText]);
+
+  // Handle text changes with fade animation
+  useEffect(() => {
+    textOpacity.value = withTiming(0, { duration: 100 }, () => {
+      // This runs on UI thread, we need to update state on JS thread
+    });
+
+    const timeout = setTimeout(() => {
+      setDisplayText(text);
+      textOpacity.value = withTiming(1, { duration: 150 });
+    }, 100);
+
+    return () => clearTimeout(timeout);
+  }, [text, textOpacity]);
 
   // Spinner rotation animation
   useEffect(() => {
@@ -78,6 +95,10 @@ export const AnimatedButton = forwardRef<AnimatedButtonRef, AnimatedButtonProps>
 
   const spinnerStyle = useAnimatedStyle(() => ({
     transform: [{ rotate: `${rotation.value}deg` }],
+  }));
+
+  const textAnimatedStyle = useAnimatedStyle(() => ({
+    opacity: textOpacity.value,
   }));
 
   const executePress = useCallback(async () => {
@@ -131,83 +152,56 @@ export const AnimatedButton = forwardRef<AnimatedButtonRef, AnimatedButtonProps>
         ]}
       >
         <View style={styles.textContainer}>
-          <AnimatePresence exitBeforeEnter>
-            <MotiView
-              key={text}
-              from={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ type: 'timing', duration: 150 }}
-              style={styles.textRow}
-            >
-              {text.split('').map((char, i) => (
-                <MotiText
-                  key={`${char}-${i}`}
-                  from={{ opacity: 0, scale: 0.5 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  transition={{
-                    ...SPRING_CONFIG,
-                    delay: i * 20,
-                  }}
-                  style={[
-                    styles.buttonText,
-                    isIdle ? styles.textIdle : styles.textActive,
-                  ]}
-                >
-                  {char === ' ' ? '\u00A0' : char}
-                </MotiText>
-              ))}
-            </MotiView>
-          </AnimatePresence>
+          <Animated.View style={[styles.textRow, textAnimatedStyle]}>
+            {displayText.split('').map((char, i) => (
+              <Text
+                key={`${char}-${i}`}
+                style={[
+                  styles.buttonText,
+                  isIdle ? styles.textIdle : styles.textActive,
+                ]}
+              >
+                {char === ' ' ? '\u00A0' : char}
+              </Text>
+            ))}
+          </Animated.View>
         </View>
       </Pressable>
 
       {/* Status Indicator Badge */}
       <View style={styles.badgeContainer}>
-        <AnimatePresence>
-          {status !== 'idle' && (
-            <MotiView
-              from={{ opacity: 0, scale: 0, translateX: -8 }}
-              animate={{ opacity: 1, scale: 1, translateX: 0 }}
-              exit={{ opacity: 0, scale: 0, translateX: -8 }}
-              transition={SPRING_CONFIG}
-              style={[
-                styles.badge,
-                status === 'success' ? styles.badgeSuccess : styles.badgeLoading,
-              ]}
-            >
-              <AnimatePresence exitBeforeEnter>
-                {status === 'loading' && (
-                  <MotiView
-                    key="spinner"
-                    from={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    exit={{ opacity: 0, scale: 0 }}
-                    transition={{ type: 'timing', duration: 150 }}
-                    style={styles.spinnerContainer}
-                  >
-                    <Animated.View style={[styles.spinner, spinnerStyle]}>
-                      <View style={styles.spinnerTrack} />
-                      <View style={styles.spinnerHead} />
-                    </Animated.View>
-                  </MotiView>
-                )}
-                {status === 'success' && (
-                  <MotiView
-                    key="check"
-                    from={{ opacity: 0, scale: 0 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    exit={{ opacity: 0, scale: 0 }}
-                    transition={SPRING_CONFIG}
-                    style={styles.checkContainer}
-                  >
-                    <Feather name="check" size={14} color={Brand.buttonPrimaryText} />
-                  </MotiView>
-                )}
-              </AnimatePresence>
-            </MotiView>
-          )}
-        </AnimatePresence>
+        {status !== 'idle' && (
+          <Animated.View
+            entering={ZoomIn.springify().damping(30).stiffness(500)}
+            exiting={ZoomOut.springify().damping(30).stiffness(500)}
+            style={[
+              styles.badge,
+              status === 'success' ? styles.badgeSuccess : styles.badgeLoading,
+            ]}
+          >
+            {status === 'loading' && (
+              <Animated.View
+                entering={FadeIn.duration(150)}
+                exiting={FadeOut.duration(150)}
+                style={styles.spinnerContainer}
+              >
+                <Animated.View style={[styles.spinner, spinnerStyle]}>
+                  <View style={styles.spinnerTrack} />
+                  <View style={styles.spinnerHead} />
+                </Animated.View>
+              </Animated.View>
+            )}
+            {status === 'success' && (
+              <Animated.View
+                entering={ZoomIn.springify().damping(30).stiffness(500)}
+                exiting={ZoomOut.duration(150)}
+                style={styles.checkContainer}
+              >
+                <Feather name="check" size={14} color={Brand.buttonPrimaryText} />
+              </Animated.View>
+            )}
+          </Animated.View>
+        )}
       </View>
     </View>
   );

@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Linking, AppState, AppStateStatus, Platform, PermissionsAndroid } from 'react-native';
-import { Audio } from 'expo-av';
+import { AudioModule } from 'expo-audio';
 
 type PermissionStatus = 'undetermined' | 'granted' | 'denied' | 'checking';
 
@@ -18,7 +18,7 @@ export function useMicrophonePermission(): UseMicrophonePermissionResult {
 
   const checkPermission = useCallback(async () => {
     try {
-      const { status: permStatus } = await Audio.getPermissionsAsync();
+      const { status: permStatus } = await AudioModule.getRecordingPermissionsAsync();
       console.log('[Permission] Check result:', permStatus);
 
       if (permStatus === 'granted') {
@@ -63,8 +63,8 @@ export function useMicrophonePermission(): UseMicrophonePermissionResult {
         return granted;
       }
 
-      // On iOS, use expo-av's permission request
-      const { status: permStatus } = await Audio.requestPermissionsAsync();
+      // On iOS, use expo-audio's permission request
+      const { status: permStatus } = await AudioModule.requestRecordingPermissionsAsync();
       console.log('[Permission] Request result:', permStatus);
 
       const granted = permStatus === 'granted';

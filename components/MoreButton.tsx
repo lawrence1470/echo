@@ -3,10 +3,19 @@
     Adapted for floating island tab bar with B&W aesthetic
 */
 import { Feather } from "@expo/vector-icons";
-import { AnimatePresence, MotiView } from "moti";
 import { useState, useCallback } from "react";
 import { View, StyleSheet } from "react-native";
 import { Pressable } from "react-native-gesture-handler";
+import Animated, {
+  useSharedValue,
+  useAnimatedStyle,
+  withSpring,
+  withTiming,
+  FadeIn,
+  FadeOut,
+  ZoomIn,
+  ZoomOut,
+} from "react-native-reanimated";
 import * as Haptics from "expo-haptics";
 import { Colors, Brand } from "@/constants/theme";
 
@@ -23,15 +32,13 @@ function MenuButton({ icon, onPress }: MenuButtonProps) {
 
   return (
     <Pressable onPress={handlePress} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-      <MotiView
-        from={{ scale: 0.8, opacity: 0 }}
-        animate={{ scale: 1, opacity: 1 }}
-        exit={{ scale: 0.8, opacity: 0 }}
-        transition={{ type: "timing", duration: 150 }}
+      <Animated.View
+        entering={ZoomIn.duration(150)}
+        exiting={ZoomOut.duration(150)}
         style={styles.menuButton}
       >
         <Feather name={icon} size={18} color={Colors.gray[700]} />
-      </MotiView>
+      </Animated.View>
     </Pressable>
   );
 }
@@ -43,34 +50,53 @@ interface MoreButtonProps {
 export default function MoreButton({ size = 44 }: MoreButtonProps) {
   const [active, setActive] = useState(false);
 
+  // Animated values for the toggle button
+  const rotation = useSharedValue(0);
+  const backgroundColor = useSharedValue(0); // 0 = gray[50], 1 = gray[200]
+
   const handleToggle = useCallback(() => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    setActive((prev) => !prev);
-  }, []);
+    setActive((prev) => {
+      const newActive = !prev;
+      rotation.value = withSpring(newActive ? 45 : 0, { damping: 15, stiffness: 400 });
+      backgroundColor.value = withSpring(newActive ? 1 : 0, { damping: 15, stiffness: 400 });
+      return newActive;
+    });
+  }, [rotation, backgroundColor]);
 
   const handleMenuAction = useCallback((action: string) => {
     // Handle the action here
     console.log("Menu action:", action);
     setActive(false);
-  }, []);
+    rotation.value = withSpring(0, { damping: 15, stiffness: 400 });
+    backgroundColor.value = withSpring(0, { damping: 15, stiffness: 400 });
+  }, [rotation, backgroundColor]);
+
+  const toggleButtonStyle = useAnimatedStyle(() => {
+    // Interpolate between gray[50] (#171717) and gray[200] (#2E2E2E)
+    const bgR = Math.round(23 + (46 - 23) * backgroundColor.value);
+    const bgG = Math.round(23 + (46 - 23) * backgroundColor.value);
+    const bgB = Math.round(23 + (46 - 23) * backgroundColor.value);
+
+    return {
+      backgroundColor: `rgb(${bgR}, ${bgG}, ${bgB})`,
+      transform: [{ rotate: `${rotation.value}deg` }],
+    };
+  });
 
   return (
     <View style={styles.container}>
       {/* Expandable menu */}
-      <AnimatePresence>
-        {active && (
-          <MotiView
-            from={{ opacity: 0, translateY: 20, scale: 0.9 }}
-            animate={{ opacity: 1, translateY: 0, scale: 1 }}
-            exit={{ opacity: 0, translateY: 10, scale: 0.95 }}
-            transition={{ type: "spring", damping: 20, stiffness: 300 }}
-            style={styles.menu}
-          >
-            <MenuButton icon="credit-card" onPress={() => handleMenuAction("subscription")} />
-            <MenuButton icon="settings" onPress={() => handleMenuAction("settings")} />
-          </MotiView>
-        )}
-      </AnimatePresence>
+      {active && (
+        <Animated.View
+          entering={FadeIn.springify().damping(20).stiffness(300)}
+          exiting={FadeOut.duration(150)}
+          style={styles.menu}
+        >
+          <MenuButton icon="credit-card" onPress={() => handleMenuAction("subscription")} />
+          <MenuButton icon="settings" onPress={() => handleMenuAction("settings")} />
+        </Animated.View>
+      )}
 
       {/* Main toggle button - subtle styling */}
       <Pressable
@@ -80,16 +106,15 @@ export default function MoreButton({ size = 44 }: MoreButtonProps) {
         accessibilityLabel={active ? "Close menu" : "Open more options"}
         accessibilityState={{ expanded: active }}
       >
-        <MotiView
-          animate={{
-            backgroundColor: active ? Colors.gray[200] : Colors.gray[50],
-            rotate: active ? "45deg" : "0deg",
-          }}
-          transition={{ type: "spring", damping: 15, stiffness: 400 }}
-          style={[styles.toggleButton, { width: size, height: size, borderRadius: size / 2 }]}
+        <Animated.View
+          style={[
+            styles.toggleButton,
+            { width: size, height: size, borderRadius: size / 2 },
+            toggleButtonStyle,
+          ]}
         >
           <Feather name="plus" size={16} color={Colors.gray[400]} />
-        </MotiView>
+        </Animated.View>
       </Pressable>
     </View>
   );
