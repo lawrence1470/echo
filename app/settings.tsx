@@ -15,6 +15,7 @@ import { useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { Brand, Typography, Spacing, Colors, BorderRadius, Shadows } from '@/constants/theme';
 import { useAuth } from '@/contexts/AuthContext';
+import { useOnboardingStatus } from '@/contexts/OnboardingContext';
 
 // ============================================================================
 // SECTION HEADER
@@ -286,10 +287,16 @@ function EmailEditModal({ visible, currentEmail, onClose, onSave }: EmailEditMod
 export default function SettingsScreen() {
   const router = useRouter();
   const { user, signOut } = useAuth();
+  const { resetOnboarding } = useOnboardingStatus();
   const [emailModalVisible, setEmailModalVisible] = useState(false);
   const [isSubscribed] = useState(false); // TODO: Get from subscription state
 
   const userEmail = user?.email || 'Not set';
+
+  const handleReviewOnboarding = async () => {
+    await resetOnboarding();
+    router.replace('/onboarding');
+  };
 
   const handleSubscribe = (plan: 'monthly' | 'yearly') => {
     // TODO: Implement subscription flow with RevenueCat
@@ -377,6 +384,11 @@ export default function SettingsScreen() {
         {/* Support Section */}
         <SectionHeader title="SUPPORT" />
         <View style={styles.section}>
+          <SettingRow
+            icon="play-circle"
+            label="Review Onboarding"
+            onPress={handleReviewOnboarding}
+          />
           <SettingRow
             icon="help-circle"
             label="Help & FAQ"

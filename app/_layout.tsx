@@ -13,7 +13,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
-import Animated, { FadeIn } from 'react-native-reanimated';
+import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Brand, Colors, Typography, Spacing } from '@/constants/theme';
 import { AnimatedButton } from '@/components/AnimatedButton';
@@ -25,12 +25,13 @@ import { OnboardingProvider, useOnboardingStatus } from '@/contexts/OnboardingCo
 SplashScreen.preventAutoHideAsync();
 
 // DEV ONLY: Set to true to test onboarding, then set back to false
-const DEV_RESET_ONBOARDING = true;
+const DEV_RESET_ONBOARDING = false;
 let hasDevReset = false; // Module-level to persist across remounts
 
 function RootLayoutNav() {
   const { session, isLoading } = useAuth();
   const { isFirstTime, isLoading: onboardingLoading, resetOnboarding } = useOnboardingStatus();
+  const [isNavigationReady, setIsNavigationReady] = useState(false);
 
   // TODO: Remove after testing - resets onboarding flag once on app start
   useEffect(() => {
@@ -92,33 +93,48 @@ function RootLayoutNav() {
     } else {
       console.log('[RootLayoutNav] → No redirect needed');
     }
+
+    // Mark navigation as ready after a brief delay for navigation to complete
+    const timer = setTimeout(() => setIsNavigationReady(true), 50);
+    return () => clearTimeout(timer);
   }, [session, isLoading, segments, isFirstTime, onboardingLoading]);
 
   return (
-    <Stack
-      screenOptions={{
-        headerShown: false,
-        contentStyle: { backgroundColor: Brand.background },
-      }}
-    >
-      <Stack.Screen name="(tabs)" />
-      <Stack.Screen name="auth" />
-      <Stack.Screen name="verify-otp" />
-      <Stack.Screen
-        name="onboarding"
-        options={{
-          animation: 'fade',
-          gestureEnabled: false,
-        }}
-      />
-      <Stack.Screen
-        name="record"
-        options={{
-          animation: 'slide_from_bottom',
+    <View style={{ flex: 1, backgroundColor: Brand.background }}>
+      <Stack
+        screenOptions={{
+          headerShown: false,
           contentStyle: { backgroundColor: Brand.background },
         }}
-      />
-    </Stack>
+      >
+        <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="auth" />
+        <Stack.Screen name="verify-otp" />
+        <Stack.Screen
+          name="onboarding"
+          options={{
+            animation: 'fade',
+            gestureEnabled: false,
+          }}
+        />
+        <Stack.Screen
+          name="record"
+          options={{
+            animation: 'slide_from_bottom',
+            contentStyle: { backgroundColor: Brand.background },
+          }}
+        />
+      </Stack>
+      {/* Overlay to hide flash during initial navigation */}
+      {!isNavigationReady && (
+        <View
+          style={{
+            ...StyleSheet.absoluteFillObject,
+            backgroundColor: Brand.background,
+          }}
+        />
+      )}
+    </View>
   );
 }
 
@@ -131,6 +147,7 @@ function RootLayout() {
   });
   const [appReady, setAppReady] = useState(false);
   const [isFirstTimeUser, setIsFirstTimeUser] = useState<boolean | null>(null);
+  const [isExiting, setIsExiting] = useState(false);
 
   useEffect(() => {
     // Check if first-time user to skip loader animation
@@ -150,18 +167,17 @@ function RootLayout() {
       if (isFirstTimeUser) {
         // First-time user - wait for Continue button tap (don't auto-proceed)
         // appReady stays false until user taps Continue
-      } else {
-        // Returning user - show brief loader then proceed
-        const timer = setTimeout(() => {
-          setAppReady(true);
-        }, 1200);
-        return () => clearTimeout(timer);
       }
+      // Returning user - Matrix onComplete callback will set appReady
     }
   }, [fontsLoaded, isFirstTimeUser]);
 
   const handleContinue = () => {
-    setAppReady(true);
+    // Start fade-out animation, then transition after it completes
+    setIsExiting(true);
+    setTimeout(() => {
+      setAppReady(true);
+    }, 300); // Match the FadeOut duration
   };
 
   if (!appReady || isFirstTimeUser === null) {
@@ -171,68 +187,82 @@ function RootLayout() {
         {isFirstTimeUser === true && fontsLoaded ? (
           // First-time user: Welcome text + Matrix + Continue button
           // Layout matches onboarding.tsx structure to prevent layout shift
-          <SafeAreaView style={styles.welcomeContainer}>
-            <View style={styles.welcomeContent}>
-              {/* Placeholder matching onboarding header + step indicator height */}
-              <View style={styles.welcomeHeaderPlaceholder} />
+          <Animated.View
+            style={{ flex: 1 }}
+            exiting={isExiting ? FadeOut.duration(300) : undefined}
+          >
+            <SafeAreaView style={styles.welcomeContainer}>
+              <View style={styles.welcomeContent}>
+                {/* Placeholder matching onboarding header + step indicator height */}
+                <View style={styles.welcomeHeaderPlaceholder} />
 
-              {/* Content Area - matches onboarding contentArea */}
-              <View style={styles.welcomeContentArea}>
-                <Animated.Text
-                  entering={FadeIn.delay(400).duration(400)}
-                  style={styles.welcomeTitle}
-                >
-                  Welcome to Echo
-                </Animated.Text>
-                <View style={{ marginTop: Spacing['2xl'] }}>
-                  <Matrix
-                    rows={7}
-                    cols={7}
-                    frames={pulse}
-                    fps={6}
-                    loop={true}
-                    autoplay={true}
-                    size={12}
-                    gap={8}
-                    enableHaptics={false}
-                    palette={{
-                      on: Colors.gray[800],
-                      off: Colors.gray[200],
-                    }}
-                  />
+                {/* Content Area - matches onboarding contentArea */}
+                <View style={styles.welcomeContentArea}>
+                  <Animated.Text
+                    entering={FadeIn.delay(400).duration(400)}
+                    style={styles.welcomeTitle}
+                  >
+                    Welcome to Echo
+                  </Animated.Text>
+                  <View style={{ marginTop: Spacing['2xl'] }}>
+                    <Matrix
+                      rows={7}
+                      cols={7}
+                      frames={pulse}
+                      fps={6}
+                      loop={true}
+                      autoplay={true}
+                      size={12}
+                      gap={8}
+                      enableHaptics={true}
+                      palette={{
+                        on: Colors.gray[800],
+                        off: Colors.gray[200],
+                      }}
+                    />
+                  </View>
                 </View>
-              </View>
 
-              {/* Bottom Nav - matches onboarding bottomNav */}
-              <Animated.View entering={FadeIn.delay(800).duration(400)} style={styles.welcomeBottomNav}>
-                <AnimatedButton
-                  idleText="Continue"
-                  loadingText="Loading"
-                  successText="Let's go"
-                  onPress={async () => {}}
-                  onSuccess={handleContinue}
-                />
-              </Animated.View>
-            </View>
-          </SafeAreaView>
+                {/* Bottom Nav - matches onboarding bottomNav */}
+                <Animated.View entering={FadeIn.delay(800).duration(400)} style={styles.welcomeBottomNav}>
+                  <AnimatedButton
+                    idleText="Continue"
+                    loadingText="Loading"
+                    successText="Let's go"
+                    onPress={async () => {}}
+                    onSuccess={handleContinue}
+                  />
+                </Animated.View>
+              </View>
+            </SafeAreaView>
+          </Animated.View>
         ) : isFirstTimeUser === false ? (
-          // Returning user: loader animation (centered)
+          // Returning user: welcome back + pulse animation, proceeds after one loop
           <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-            <Matrix
-              rows={7}
-              cols={7}
-              frames={loader}
-              fps={12}
-              loop={true}
-              autoplay={true}
-              size={10}
-              gap={6}
-              enableHaptics={false}
-              palette={{
-                on: Colors.gray[800],
-                off: Colors.gray[200],
-              }}
-            />
+            <Animated.Text
+              entering={FadeIn.delay(200).duration(400)}
+              style={styles.welcomeTitle}
+            >
+              Welcome back to Echo
+            </Animated.Text>
+            <View style={{ marginTop: Spacing['2xl'] }}>
+              <Matrix
+                rows={7}
+                cols={7}
+                frames={pulse}
+                fps={6}
+                loop={false}
+                autoplay={true}
+                size={12}
+                gap={8}
+                enableHaptics={true}
+                onComplete={() => setAppReady(true)}
+                palette={{
+                  on: Colors.gray[800],
+                  off: Colors.gray[200],
+                }}
+              />
+            </View>
           </View>
         ) : null}
       </GestureHandlerRootView>

@@ -48,14 +48,12 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const resetOnboarding = useCallback(async () => {
-    if (__DEV__) {
-      try {
-        await AsyncStorage.removeItem(STORAGE_KEYS.HAS_COMPLETED_ONBOARDING);
-        setIsFirstTime(true);
-        console.log('[OnboardingContext] Reset for development, isFirstTime now true');
-      } catch (error) {
-        console.error('[OnboardingContext] Error resetting:', error);
-      }
+    try {
+      await AsyncStorage.removeItem(STORAGE_KEYS.HAS_COMPLETED_ONBOARDING);
+      setIsFirstTime(true);
+      console.log('[OnboardingContext] Reset onboarding, isFirstTime now true');
+    } catch (error) {
+      console.error('[OnboardingContext] Error resetting:', error);
     }
   }, []);
 
