@@ -34,6 +34,21 @@ eas build --profile production --platform ios
 eas submit --platform ios --profile production --latest
 ```
 
+### OTA Updates
+
+Push JavaScript/asset updates without App Store review:
+
+```bash
+# Update development builds
+eas update --channel development --message "your message"
+
+# Update TestFlight builds
+eas update --channel preview --message "your message"
+
+# Update App Store builds
+eas update --channel production --message "your message"
+```
+
 ## Tech Stack
 
 - Expo SDK 54 / React Native 0.81 / React 19
