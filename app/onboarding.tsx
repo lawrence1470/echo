@@ -1,61 +1,162 @@
 import { useCallback, useState } from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { View, Text, StyleSheet, Dimensions, TouchableOpacity } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import Animated, { FadeIn, FadeOut, SlideOutUp } from 'react-native-reanimated';
+import Animated, {
+  SlideInRight,
+  SlideOutLeft,
+  SlideInLeft,
+  SlideOutRight,
+} from 'react-native-reanimated';
+import { Ionicons } from '@expo/vector-icons';
 
-import { Matrix, pulse } from '@/components/Matrix';
+import Orb from '@/components/Orb';
+import StaticLiveWaveform from '@/components/StaticLiveWaveform';
+import { AnimatedButton } from '@/components/AnimatedButton';
 import { useOnboardingStatus } from '@/contexts/OnboardingContext';
 import { Brand, Typography, Spacing, Colors } from '@/constants/theme';
+
+const { width } = Dimensions.get('window');
+
+interface OnboardingStep {
+  title: string;
+  description: string;
+  icon?: keyof typeof Ionicons.glyphMap;
+  showOrb?: boolean;
+  showWaveform?: boolean;
+}
+
+const ONBOARDING_STEPS: OnboardingStep[] = [
+  {
+    title: 'Journal with your voice',
+    description:
+      'Speaking your thoughts is more natural than typing. Let your words flow freely and watch them transform into lasting memories.',
+    showWaveform: true,
+  },
+  {
+    title: 'Your AI companion',
+    description:
+      'Echo listens and gently prompts you to explore your thoughts deeper. Like a thoughtful friend who helps you reflect.',
+    showOrb: true,
+  },
+  {
+    title: 'Your thoughts stay private',
+    description:
+      'Your conversations are encrypted and secure. This is your safe space to express yourself freely.',
+    icon: 'lock-closed-outline',
+  },
+];
 
 export default function OnboardingScreen() {
   const router = useRouter();
   const { markOnboardingComplete } = useOnboardingStatus();
-  const [animationComplete, setAnimationComplete] = useState(false);
+  const [currentStep, setCurrentStep] = useState(0);
 
-  const handleAnimationComplete = useCallback(async () => {
-    setAnimationComplete(true);
-    await markOnboardingComplete();
+  const isFirstStep = currentStep === 0;
+  const isLastStep = currentStep === ONBOARDING_STEPS.length - 1;
+  const step = ONBOARDING_STEPS[currentStep];
 
-    // Short delay for exit animation, then navigate
-    setTimeout(() => {
+  const handleBack = useCallback(() => {
+    if (!isFirstStep) {
+      setCurrentStep((prev) => prev - 1);
+    }
+  }, [isFirstStep]);
+
+  const handleNext = useCallback(async () => {
+    if (isLastStep) {
+      // Brief delay to show loading state on final step
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      await markOnboardingComplete();
+    }
+  }, [isLastStep, markOnboardingComplete]);
+
+  const handleSuccess = useCallback(() => {
+    if (isLastStep) {
       router.replace('/(tabs)');
-    }, 600);
-  }, [markOnboardingComplete, router]);
+    } else {
+      setCurrentStep((prev) => prev + 1);
+    }
+  }, [isLastStep, router]);
 
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.content}>
-        {/* Matrix Animation */}
-        {!animationComplete && (
-          <Animated.View style={styles.matrixContainer} exiting={SlideOutUp.duration(400)}>
-            <Matrix
-              rows={7}
-              cols={7}
-              frames={pulse}
-              fps={6}
-              size={12}
-              gap={8}
-              loop={false}
-              autoplay={true}
-              enableHaptics={true}
-              onComplete={handleAnimationComplete}
-              palette={{
-                on: Colors.gray[800],
-                off: Colors.gray[200],
-              }}
-            />
-          </Animated.View>
-        )}
+        {/* Header with Back Button */}
+        <View style={styles.header}>
+          {!isFirstStep ? (
+            <TouchableOpacity onPress={handleBack} style={styles.backButton}>
+              <Ionicons name="arrow-back" size={24} color={Colors.gray[800]} />
+            </TouchableOpacity>
+          ) : (
+            <View style={styles.backButtonPlaceholder} />
+          )}
+        </View>
 
-        {/* Welcome Text */}
-        <Animated.View
-          entering={FadeIn.delay(300).duration(600)}
-          exiting={FadeOut.duration(300)}
-          style={styles.textContainer}
-        >
-          <Text style={styles.welcomeText}>Welcome to Echo</Text>
-        </Animated.View>
+        {/* Step Indicator */}
+        <View style={styles.stepIndicator}>
+          {ONBOARDING_STEPS.map((_, index) => (
+            <View
+              key={index}
+              style={[
+                styles.stepDot,
+                index === currentStep && styles.stepDotActive,
+                index < currentStep && styles.stepDotCompleted,
+              ]}
+            />
+          ))}
+        </View>
+
+        {/* Content Area */}
+        <View style={styles.contentArea}>
+          <Animated.View
+            key={currentStep}
+            entering={SlideInRight.duration(300)}
+            exiting={SlideOutLeft.duration(300)}
+            style={styles.stepContent}
+          >
+            {/* Visual Element */}
+            <View style={styles.visualContainer}>
+              {step.showWaveform ? (
+                <StaticLiveWaveform
+                  width={240}
+                  height={100}
+                  barWidth={4}
+                  barGap={3}
+                  barRadius={2}
+                  barColor={Colors.gray[800]}
+                />
+              ) : step.showOrb ? (
+                <Orb
+                  size={140}
+                  isRecording={false}
+                />
+              ) : step.icon ? (
+                <View style={styles.iconContainer}>
+                  <Ionicons name={step.icon} size={64} color={Colors.gray[800]} />
+                </View>
+              ) : null}
+            </View>
+
+            {/* Text Content */}
+            <View style={styles.textContainer}>
+              <Text style={styles.title}>{step.title}</Text>
+              <Text style={styles.description}>{step.description}</Text>
+            </View>
+          </Animated.View>
+        </View>
+
+        {/* Bottom Navigation */}
+        <View style={styles.bottomNav}>
+          <AnimatedButton
+            idleText={isLastStep ? 'Get Started' : 'Next'}
+            loadingText={isLastStep ? 'Starting' : 'Loading'}
+            successText={isLastStep ? "Let's go" : 'Done'}
+            icon={isLastStep ? 'check' : 'arrow-right'}
+            onPress={handleNext}
+            onSuccess={handleSuccess}
+            instant={!isLastStep}
+          />
+        </View>
       </View>
     </SafeAreaView>
   );
@@ -68,21 +169,81 @@ const styles = StyleSheet.create({
   },
   content: {
     flex: 1,
+    paddingHorizontal: Spacing.lg,
+  },
+  header: {
+    flexDirection: 'row',
     alignItems: 'center',
+    paddingTop: Spacing.sm,
+  },
+  backButton: {
+    padding: Spacing.sm,
+    marginLeft: -Spacing.sm,
+  },
+  backButtonPlaceholder: {
+    width: 40,
+    height: 40,
+  },
+  stepIndicator: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    gap: Spacing.sm,
+    paddingTop: Spacing.lg,
+  },
+  stepDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: Colors.gray[300],
+  },
+  stepDotActive: {
+    backgroundColor: Colors.gray[800],
+    width: 24,
+  },
+  stepDotCompleted: {
+    backgroundColor: Colors.gray[600],
+  },
+  contentArea: {
+    flex: 1,
     justifyContent: 'center',
   },
-  matrixContainer: {
+  stepContent: {
     alignItems: 'center',
+  },
+  visualContainer: {
+    height: 180,
     justifyContent: 'center',
+    alignItems: 'center',
     marginBottom: Spacing.xl,
   },
-  textContainer: {
-    marginTop: Spacing.lg,
+  iconContainer: {
+    width: 120,
+    height: 120,
+    borderRadius: 60,
+    backgroundColor: Colors.gray[100],
+    justifyContent: 'center',
+    alignItems: 'center',
   },
-  welcomeText: {
-    fontFamily: Typography.family.semibold,
+  textContainer: {
+    paddingHorizontal: Spacing.md,
+  },
+  title: {
+    fontFamily: Typography.family.bold,
     fontSize: Typography.size['2xl'],
     color: Colors.gray[800],
     textAlign: 'center',
+    marginBottom: Spacing.md,
+  },
+  description: {
+    fontFamily: Typography.family.regular,
+    fontSize: Typography.size.base,
+    color: Colors.gray[500],
+    textAlign: 'center',
+    lineHeight: 24,
+  },
+  bottomNav: {
+    paddingBottom: Spacing.xl,
+    paddingTop: Spacing.lg,
+    alignItems: 'center',
   },
 });

@@ -32,6 +32,9 @@ interface AnimatedButtonProps {
   disabled?: boolean;
   style?: ViewStyle;
   onSuccess?: () => void;
+  icon?: keyof typeof Feather.glyphMap;
+  /** Skip loading/success states for instant navigation */
+  instant?: boolean;
 }
 
 const AnimatedText = Animated.createAnimatedComponent(Text);
@@ -46,6 +49,8 @@ export const AnimatedButton = forwardRef<AnimatedButtonRef, AnimatedButtonProps>
       disabled = false,
       style,
       onSuccess,
+      icon,
+      instant = false,
     },
     ref
   ) {
@@ -104,8 +109,20 @@ export const AnimatedButton = forwardRef<AnimatedButtonRef, AnimatedButtonProps>
   const executePress = useCallback(async () => {
     if (status !== 'idle') return;
 
-    setStatus('loading');
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+
+    // Instant mode: skip loading/success states for smooth navigation
+    if (instant) {
+      try {
+        await onPress();
+        onSuccess?.();
+      } catch {
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      }
+      return;
+    }
+
+    setStatus('loading');
 
     try {
       await onPress();
@@ -125,7 +142,7 @@ export const AnimatedButton = forwardRef<AnimatedButtonRef, AnimatedButtonProps>
       setStatus('idle');
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
     }
-  }, [status, onPress, onSuccess]);
+  }, [status, onPress, onSuccess, instant]);
 
   const handlePress = useCallback(async () => {
     if (disabled) return;
@@ -164,6 +181,14 @@ export const AnimatedButton = forwardRef<AnimatedButtonRef, AnimatedButtonProps>
                 {char === ' ' ? '\u00A0' : char}
               </Text>
             ))}
+            {icon && (
+              <Feather
+                name={icon}
+                size={18}
+                color={isIdle ? Brand.buttonPrimaryText : Colors.gray[600]}
+                style={styles.iconStyle}
+              />
+            )}
           </Animated.View>
         </View>
       </Pressable>
@@ -305,5 +330,8 @@ const styles = StyleSheet.create({
   checkContainer: {
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  iconStyle: {
+    marginLeft: Spacing.xs,
   },
 });

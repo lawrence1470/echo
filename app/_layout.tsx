@@ -10,12 +10,15 @@ import {
 } from '@expo-google-fonts/urbanist';
 import { useEffect, useState } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { View } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import Animated, { FadeIn } from 'react-native-reanimated';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Brand, Colors } from '@/constants/theme';
+import { Brand, Colors, Typography, Spacing } from '@/constants/theme';
+import { AnimatedButton } from '@/components/AnimatedButton';
 import { STORAGE_KEYS } from '@/constants/storage';
-import { Matrix, loader } from '@/components/Matrix';
+import { Matrix, loader, pulse } from '@/components/Matrix';
 import { AuthProvider, useAuth } from '@/contexts/AuthContext';
 import { OnboardingProvider, useOnboardingStatus } from '@/contexts/OnboardingContext';
 
@@ -145,10 +148,10 @@ function RootLayout() {
   useEffect(() => {
     if (fontsLoaded && isFirstTimeUser !== null) {
       if (isFirstTimeUser) {
-        // First-time user - skip loader, go straight to onboarding animation
-        setAppReady(true);
+        // First-time user - wait for Continue button tap (don't auto-proceed)
+        // appReady stays false until user taps Continue
       } else {
-        // Returning user - show brief loader
+        // Returning user - show brief loader then proceed
         const timer = setTimeout(() => {
           setAppReady(true);
         }, 1200);
@@ -157,12 +160,63 @@ function RootLayout() {
     }
   }, [fontsLoaded, isFirstTimeUser]);
 
+  const handleContinue = () => {
+    setAppReady(true);
+  };
+
   if (!appReady || isFirstTimeUser === null) {
-    // Show loader only for returning users (or blank while checking status)
     return (
       <GestureHandlerRootView style={{ flex: 1, backgroundColor: Brand.background }}>
         <StatusBar style="dark" />
-        {isFirstTimeUser === false && (
+        {isFirstTimeUser === true && fontsLoaded ? (
+          // First-time user: Welcome text + Matrix + Continue button
+          // Layout matches onboarding.tsx structure to prevent layout shift
+          <SafeAreaView style={styles.welcomeContainer}>
+            <View style={styles.welcomeContent}>
+              {/* Placeholder matching onboarding header + step indicator height */}
+              <View style={styles.welcomeHeaderPlaceholder} />
+
+              {/* Content Area - matches onboarding contentArea */}
+              <View style={styles.welcomeContentArea}>
+                <Animated.Text
+                  entering={FadeIn.delay(400).duration(400)}
+                  style={styles.welcomeTitle}
+                >
+                  Welcome to Echo
+                </Animated.Text>
+                <View style={{ marginTop: Spacing['2xl'] }}>
+                  <Matrix
+                    rows={7}
+                    cols={7}
+                    frames={pulse}
+                    fps={6}
+                    loop={true}
+                    autoplay={true}
+                    size={12}
+                    gap={8}
+                    enableHaptics={false}
+                    palette={{
+                      on: Colors.gray[800],
+                      off: Colors.gray[200],
+                    }}
+                  />
+                </View>
+              </View>
+
+              {/* Bottom Nav - matches onboarding bottomNav */}
+              <Animated.View entering={FadeIn.delay(800).duration(400)} style={styles.welcomeBottomNav}>
+                <AnimatedButton
+                  idleText="Continue"
+                  loadingText="Loading"
+                  successText="Let's go"
+                  onPress={async () => {}}
+                  onSuccess={handleContinue}
+                />
+              </Animated.View>
+            </View>
+          </SafeAreaView>
+        ) : isFirstTimeUser === false ? (
+          // Returning user: loader animation (centered)
           <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
             <Matrix
               rows={7}
@@ -180,7 +234,7 @@ function RootLayout() {
               }}
             />
           </View>
-        )}
+        ) : null}
       </GestureHandlerRootView>
     );
   }
@@ -196,5 +250,37 @@ function RootLayout() {
     </GestureHandlerRootView>
   );
 }
+
+const styles = StyleSheet.create({
+  // Welcome screen styles - match onboarding.tsx layout
+  welcomeContainer: {
+    flex: 1,
+    backgroundColor: Brand.background,
+  },
+  welcomeContent: {
+    flex: 1,
+    paddingHorizontal: Spacing.lg,
+  },
+  welcomeHeaderPlaceholder: {
+    // Matches onboarding header (40 + paddingTop) + stepIndicator (paddingTop + dots)
+    height: 40 + Spacing.sm + Spacing.lg + 8 + Spacing.lg,
+  },
+  welcomeContentArea: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  welcomeTitle: {
+    fontFamily: Typography.family.bold,
+    fontSize: Typography.size['3xl'],
+    color: Colors.gray[800],
+    textAlign: 'center',
+  },
+  welcomeBottomNav: {
+    paddingBottom: Spacing.xl,
+    paddingTop: Spacing.lg,
+    alignItems: 'center',
+  },
+});
 
 export default RootLayout;
