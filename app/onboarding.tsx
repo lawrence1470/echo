@@ -1,28 +1,21 @@
 import { useCallback, useState, useEffect } from 'react';
-import { View, Text, StyleSheet, Dimensions, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import Animated, {
-  SlideInRight,
-  SlideOutLeft,
-  SlideInLeft,
-  SlideOutRight,
-  FadeOut,
-} from 'react-native-reanimated';
+import Animated, { SlideInRight, SlideOutLeft, FadeOut } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 
 import Orb from '@/components/Orb';
 import StaticLiveWaveform from '@/components/StaticLiveWaveform';
 import EncryptionAnimation from '@/components/EncryptionAnimation';
+import { Matrix, pulse } from '@/components/Matrix';
 import { AnimatedButton } from '@/components/AnimatedButton';
 import { useOnboardingStatus } from '@/contexts/OnboardingContext';
 import { Brand, Typography, Spacing, Colors } from '@/constants/theme';
 
-const { width } = Dimensions.get('window');
-
 interface OnboardingStep {
   title: string;
-  description: string;
+  description?: string;
   icon?: keyof typeof Ionicons.glyphMap;
   showOrb?: boolean;
   showWaveform?: boolean;
@@ -30,6 +23,9 @@ interface OnboardingStep {
 }
 
 const ONBOARDING_STEPS: OnboardingStep[] = [
+  {
+    title: 'Welcome to Echo',
+  },
   {
     title: 'Journal with your voice',
     description:
@@ -65,6 +61,7 @@ export default function OnboardingScreen() {
 
   const isFirstStep = currentStep === 0;
   const isLastStep = currentStep === ONBOARDING_STEPS.length - 1;
+  const isWelcomeStep = currentStep === 0;
   const step = ONBOARDING_STEPS[currentStep];
 
   const handleBack = useCallback(() => {
@@ -135,7 +132,25 @@ export default function OnboardingScreen() {
           >
             {/* Visual Element - all elements normalized to 140px height */}
             <View style={styles.visualContainer}>
-              {step.showWaveform ? (
+              {isWelcomeStep ? (
+                <View style={styles.visualElement}>
+                  <Matrix
+                    rows={7}
+                    cols={7}
+                    frames={pulse}
+                    fps={6}
+                    loop
+                    autoplay
+                    size={12}
+                    gap={8}
+                    enableHaptics
+                    palette={{
+                      on: Colors.gray[800],
+                      off: Colors.gray[200],
+                    }}
+                  />
+                </View>
+              ) : step.showWaveform ? (
                 <View style={styles.visualElement}>
                   <StaticLiveWaveform
                     width={240}
@@ -170,7 +185,9 @@ export default function OnboardingScreen() {
             {/* Text Content */}
             <View style={styles.textContainer}>
               <Text style={styles.title}>{step.title}</Text>
-              <Text style={styles.description}>{step.description}</Text>
+              {step.description && (
+                <Text style={styles.description}>{step.description}</Text>
+              )}
             </View>
           </Animated.View>
         </View>
@@ -178,7 +195,7 @@ export default function OnboardingScreen() {
         {/* Bottom Navigation */}
         <View style={styles.bottomNav}>
           <AnimatedButton
-            idleText={isLastStep ? 'Get Started' : 'Next'}
+            idleText={isLastStep ? 'Get Started' : isWelcomeStep ? 'Continue' : 'Next'}
             loadingText={isLastStep ? 'Starting' : 'Loading'}
             successText={isLastStep ? "Let's go" : 'Done'}
             icon={isLastStep ? 'check' : 'arrow-right'}

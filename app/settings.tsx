@@ -342,6 +342,25 @@ export default function SettingsScreen() {
     );
   };
 
+  const handleResetAsNewUser = () => {
+    Alert.alert(
+      'Reset as New User',
+      'This will sign you out and reset onboarding. You\'ll see the full new user experience on next launch.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Reset',
+          style: 'destructive',
+          onPress: async () => {
+            await resetOnboarding();
+            await signOut();
+            router.replace('/');
+          },
+        },
+      ]
+    );
+  };
+
   const openLink = (url: string) => {
     Linking.openURL(url).catch(() => {
       Alert.alert('Error', 'Could not open link');
@@ -428,6 +447,21 @@ export default function SettingsScreen() {
             danger
           />
         </View>
+
+        {/* Developer Section - Only in DEV */}
+        {__DEV__ && (
+          <>
+            <SectionHeader title="DEVELOPER" />
+            <View style={styles.section}>
+              <SettingRow
+                icon="refresh-cw"
+                label="Reset as New User"
+                onPress={handleResetAsNewUser}
+                showChevron={false}
+              />
+            </View>
+          </>
+        )}
 
         {/* App Version */}
         <Text style={styles.versionText}>Version 1.0.0</Text>

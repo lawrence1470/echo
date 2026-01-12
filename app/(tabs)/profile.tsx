@@ -1,9 +1,9 @@
 import { useCallback } from 'react';
-import { View, Text, StyleSheet, ScrollView, Pressable, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
-import { Brand, Typography, Spacing, Colors, BorderRadius } from '@/constants/theme';
+import { Brand, Typography, Spacing, Colors } from '@/constants/theme';
 import {
   PortraitHeader,
   TraitCard,
@@ -16,6 +16,7 @@ import {
 import { usePersonalityPortrait } from '@/hooks/usePersonalityPortrait';
 import { useFocusEffect } from '@react-navigation/native';
 import { PersonalityTrait } from '@/types/database';
+import { Matrix, loader } from '@/components/Matrix';
 
 const TRAIT_ORDER: PersonalityTrait[] = [
   'openness',
@@ -67,8 +68,21 @@ export default function ProfileScreen() {
         {/* Portrait Section */}
         {portraitLoading && !portrait ? (
           <View style={styles.loadingContainer}>
-            <ActivityIndicator size="large" color={Colors.gray[400]} />
-            <Text style={styles.loadingText}>Loading your portrait...</Text>
+            <Matrix
+              rows={7}
+              cols={7}
+              frames={loader}
+              fps={12}
+              loop={true}
+              autoplay={true}
+              size={10}
+              gap={6}
+              enableHaptics={false}
+              palette={{
+                on: Colors.gray[800],
+                off: Colors.gray[200],
+              }}
+            />
           </View>
         ) : insufficientData || !portrait ? (
           <EmptyPortrait
@@ -151,16 +165,9 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.gray[100],
   },
   loadingContainer: {
-    flex: 1,
+    height: 300,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: Spacing['3xl'],
-  },
-  loadingText: {
-    fontFamily: Typography.family.medium,
-    fontSize: Typography.size.base,
-    color: Brand.textMuted,
-    marginTop: Spacing.md,
   },
   portraitContent: {
     flex: 1,

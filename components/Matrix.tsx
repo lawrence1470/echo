@@ -65,10 +65,45 @@ function calculateFrameIntensity(frame: Frame): number {
   return count > 0 ? sum / count : 0;
 }
 
-// Get haptic style based on frame intensity
-function getHapticStyleForIntensity(intensity: number): Haptics.ImpactFeedbackStyle {
-  if (intensity > 0.15) return Haptics.ImpactFeedbackStyle.Heavy;
-  if (intensity > 0.08) return Haptics.ImpactFeedbackStyle.Medium;
+// Determine if animation is expanding or contracting by comparing frame intensities
+// Returns: 'expanding' when radius is growing (intensity decreasing), 'contracting' when radius is shrinking
+function getAnimationPhase(
+  frames: Frame[],
+  currentIndex: number
+): 'expanding' | 'contracting' | 'neutral' {
+  if (frames.length < 2) return 'neutral';
+
+  const prevIndex = (currentIndex - 1 + frames.length) % frames.length;
+  const currentIntensity = calculateFrameIntensity(frames[currentIndex]);
+  const prevIntensity = calculateFrameIntensity(frames[prevIndex]);
+
+  const delta = currentIntensity - prevIntensity;
+
+  // In pulse animation: high intensity = contracted (small radius), low intensity = expanded (large radius)
+  // So decreasing intensity = expanding, increasing intensity = contracting
+  if (delta < -0.02) return 'expanding';
+  if (delta > 0.02) return 'contracting';
+  return 'neutral';
+}
+
+// Get haptic style that conveys expansion (soft, diffuse) or contraction (rigid, focused)
+function getDirectionalHapticStyle(
+  phase: 'expanding' | 'contracting' | 'neutral',
+  progress: number // 0-1 how far into the phase
+): Haptics.ImpactFeedbackStyle {
+  if (phase === 'expanding') {
+    // Expansion: start focused, end diffuse - Soft feels like energy dispersing outward
+    // Ramp: Light → Medium → Soft to feel the "spreading out"
+    if (progress < 0.33) return Haptics.ImpactFeedbackStyle.Light;
+    if (progress < 0.66) return Haptics.ImpactFeedbackStyle.Medium;
+    return Haptics.ImpactFeedbackStyle.Soft;
+  } else if (phase === 'contracting') {
+    // Contraction: start diffuse, end focused - Rigid feels like energy concentrating
+    // Ramp: Soft → Medium → Rigid to feel the "pulling in"
+    if (progress < 0.33) return Haptics.ImpactFeedbackStyle.Soft;
+    if (progress < 0.66) return Haptics.ImpactFeedbackStyle.Medium;
+    return Haptics.ImpactFeedbackStyle.Rigid;
+  }
   return Haptics.ImpactFeedbackStyle.Light;
 }
 
@@ -89,20 +124,31 @@ function useAnimation(
   const lastTimeRef = useRef<number>(0);
   const accumulatorRef = useRef<number>(0);
 
-  // Trigger haptic with intensity-mapped style on key frames only
+  // Track phase progression for directional haptics
+  const phaseProgressRef = useRef({ phase: 'neutral' as 'expanding' | 'contracting' | 'neutral', count: 0 });
+
+  // Trigger haptic with directional style that conveys expansion/contraction feel
   const triggerHaptic = useCallback((frameIdx: number) => {
     if (!options.enableHaptics || !frames) return;
 
-    // Key frames only: every 4th frame for a 16-frame animation
-    // This creates ~4 haptics per cycle instead of 16
-    const keyFrameInterval = Math.max(1, Math.floor(frames.length / 4));
+    // Key frames only: every 3rd frame for smoother directional feel
+    // This creates ~5-6 haptics per cycle for better phase representation
+    const keyFrameInterval = Math.max(1, Math.floor(frames.length / 5));
     if (frameIdx % keyFrameInterval !== 0) return;
 
-    const frame = frames[frameIdx];
-    if (!frame) return;
+    const phase = getAnimationPhase(frames, frameIdx);
 
-    const intensity = calculateFrameIntensity(frame);
-    const hapticStyle = getHapticStyleForIntensity(intensity);
+    // Track how far we are into the current phase
+    if (phase !== phaseProgressRef.current.phase) {
+      phaseProgressRef.current = { phase, count: 0 };
+    } else {
+      phaseProgressRef.current.count++;
+    }
+
+    // Estimate progress through the phase (roughly 4 haptics per phase)
+    const progress = Math.min(1, phaseProgressRef.current.count / 3);
+
+    const hapticStyle = getDirectionalHapticStyle(phase, progress);
     Haptics.impactAsync(hapticStyle);
   }, [options.enableHaptics, frames]);
 
@@ -264,6 +310,18 @@ export const wave: Frame[] = (() => {
   return frames;
 })();
 
+export const echoLogo: Frame = [
+  [0.1, 0.1, 0.44, 0.68, 1.0, 0.68, 0.44, 0.1, 0.1],
+  [0.1, 0.44, 0.84, 1.0, 1.0, 1.0, 0.84, 0.44, 0.1],
+  [0.44, 0.84, 1.0, 0.68, 0.44, 0.68, 1.0, 0.84, 0.44],
+  [0.68, 1.0, 0.68, 0.1, 0.1, 0.1, 0.68, 1.0, 0.68],
+  [1.0, 1.0, 0.44, 0.1, 1.0, 0.1, 0.44, 1.0, 1.0],
+  [0.68, 1.0, 0.68, 0.1, 0.1, 0.1, 0.68, 1.0, 0.68],
+  [0.44, 0.84, 1.0, 0.68, 0.44, 0.68, 1.0, 0.84, 0.44],
+  [0.1, 0.44, 0.84, 1.0, 1.0, 1.0, 0.84, 0.44, 0.1],
+  [0.1, 0.1, 0.44, 0.68, 1.0, 0.68, 0.44, 0.1, 0.1],
+];
+
 export const snake: Frame[] = (() => {
   const frames: Frame[] = [];
   const rows = 7;
@@ -333,6 +391,113 @@ export const snake: Frame[] = (() => {
   }
 
   return frames;
+})();
+
+// Corners animation - dots expand from corners
+export const corners: Frame[] = (() => {
+  const frames: Frame[] = [];
+  const size = 7;
+
+  for (let i = 0; i < 16; i++) {
+    const frame = emptyFrame(size, size);
+    const progress = i / 16;
+
+    for (let r = 0; r < size; r++) {
+      for (let c = 0; c < size; c++) {
+        const distFromCorner = Math.min(
+          Math.sqrt(r * r + c * c),
+          Math.sqrt(r * r + (6 - c) * (6 - c)),
+          Math.sqrt((6 - r) * (6 - r) + c * c),
+          Math.sqrt((6 - r) * (6 - r) + (6 - c) * (6 - c))
+        );
+        const threshold = progress * 8;
+        if (distFromCorner <= threshold) {
+          frame[r][c] = Math.max(0, 1 - Math.abs(distFromCorner - threshold) * 0.5);
+        }
+      }
+    }
+    frames.push(frame);
+  }
+
+  return frames;
+})();
+
+// Sweep animation - diagonal line sweeps across
+export const sweep: Frame[] = (() => {
+  const frames: Frame[] = [];
+  const size = 7;
+
+  for (let i = 0; i < 14; i++) {
+    const frame = emptyFrame(size, size);
+    for (let r = 0; r < size; r++) {
+      for (let c = 0; c < size; c++) {
+        if (r + c === i) frame[r][c] = 1;
+        else if (r + c === i - 1) frame[r][c] = 0.6;
+        else if (r + c === i + 1) frame[r][c] = 0.6;
+        else if (r + c === i - 2) frame[r][c] = 0.3;
+        else if (r + c === i + 2) frame[r][c] = 0.3;
+      }
+    }
+    frames.push(frame);
+  }
+
+  return frames;
+})();
+
+// Expand animation - expanding square border from center
+export const expand: Frame[] = (() => {
+  const frames: Frame[] = [];
+  const size = 7;
+  const center = 3;
+
+  for (let i = 0; i <= 6; i++) {
+    const frame = emptyFrame(size, size);
+    for (let r = center - i; r <= center + i; r++) {
+      for (let c = center - i; c <= center + i; c++) {
+        if (r >= 0 && r < size && c >= 0 && c < size) {
+          if (r === center - i || r === center + i || c === center - i || c === center + i) {
+            frame[r][c] = 1;
+          }
+        }
+      }
+    }
+    frames.push(frame);
+  }
+
+  return frames;
+})();
+
+// Rain animation - falling drops
+export const rain: Frame[] = (() => {
+  const frames: Frame[] = [];
+  const size = 7;
+  const cols = [1, 3, 5, 2, 4, 0, 6];
+
+  for (let f = 0; f < 21; f++) {
+    const frame = emptyFrame(size, size);
+    for (let i = 0; i < cols.length; i++) {
+      const col = cols[i];
+      const row = (f + i * 3) % 10;
+      if (row < size) {
+        frame[row][col] = 1;
+        if (row > 0) frame[row - 1][col] = 0.5;
+        if (row > 1) frame[row - 2][col] = 0.2;
+      }
+    }
+    frames.push(frame);
+  }
+
+  return frames;
+})();
+
+// Mini logo - simplified 7x7 version (two vertical bars)
+export const logoMini: Frame = (() => {
+  const frame = emptyFrame(7, 7);
+  for (let r = 1; r <= 5; r++) {
+    frame[r][2] = 1;
+    frame[r][4] = 1;
+  }
+  return frame;
 })();
 
 export function vu(columns: number, levels: number[]): Frame {

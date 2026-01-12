@@ -10,15 +10,12 @@ import {
 } from '@expo-google-fonts/urbanist';
 import { useEffect, useState } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
-import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
+import { View, StyleSheet } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Brand, Colors, Typography, Spacing } from '@/constants/theme';
-import { AnimatedButton } from '@/components/AnimatedButton';
+import { Brand } from '@/constants/theme';
 import { STORAGE_KEYS } from '@/constants/storage';
-import { Matrix, loader, pulse } from '@/components/Matrix';
+import { MatrixSplash } from '@/components/MatrixSplash';
 import { AuthProvider, useAuth } from '@/contexts/AuthContext';
 import { OnboardingProvider, useOnboardingStatus } from '@/contexts/OnboardingContext';
 
@@ -147,11 +144,9 @@ function RootLayout() {
   });
   const [appReady, setAppReady] = useState(false);
   const [isFirstTimeUser, setIsFirstTimeUser] = useState<boolean | null>(null);
-  const [isExiting, setIsExiting] = useState(false);
 
   useEffect(() => {
-    // Check if first-time user to skip loader animation
-    // If DEV_RESET_ONBOARDING is true, treat as first-time user (will be reset anyway)
+    // Check if first-time user to decide whether to show MatrixSplash
     if (__DEV__ && DEV_RESET_ONBOARDING) {
       setIsFirstTimeUser(true);
     } else {
@@ -165,106 +160,24 @@ function RootLayout() {
   useEffect(() => {
     if (fontsLoaded && isFirstTimeUser !== null) {
       if (isFirstTimeUser) {
-        // First-time user - wait for Continue button tap (don't auto-proceed)
-        // appReady stays false until user taps Continue
+        // First-time user: skip splash, go straight to auth → onboarding
+        setAppReady(true);
       }
-      // Returning user - Matrix onComplete callback will set appReady
+      // Returning user: MatrixSplash onFinish will set appReady
     }
   }, [fontsLoaded, isFirstTimeUser]);
-
-  const handleContinue = () => {
-    // Start fade-out animation, then transition after it completes
-    setIsExiting(true);
-    setTimeout(() => {
-      setAppReady(true);
-    }, 300); // Match the FadeOut duration
-  };
 
   if (!appReady || isFirstTimeUser === null) {
     return (
       <GestureHandlerRootView style={{ flex: 1, backgroundColor: Brand.background }}>
         <StatusBar style="dark" />
-        {isFirstTimeUser === true && fontsLoaded ? (
-          // First-time user: Welcome text + Matrix + Continue button
-          // Layout matches onboarding.tsx structure to prevent layout shift
-          <Animated.View
-            style={{ flex: 1 }}
-            exiting={isExiting ? FadeOut.duration(300) : undefined}
-          >
-            <SafeAreaView style={styles.welcomeContainer}>
-              <View style={styles.welcomeContent}>
-                {/* Placeholder matching onboarding header + step indicator height */}
-                <View style={styles.welcomeHeaderPlaceholder} />
-
-                {/* Content Area - matches onboarding contentArea */}
-                <View style={styles.welcomeContentArea}>
-                  <Animated.Text
-                    entering={FadeIn.delay(400).duration(400)}
-                    style={styles.welcomeTitle}
-                  >
-                    Welcome to Echo
-                  </Animated.Text>
-                  <View style={{ marginTop: Spacing['2xl'] }}>
-                    <Matrix
-                      rows={7}
-                      cols={7}
-                      frames={pulse}
-                      fps={6}
-                      loop={true}
-                      autoplay={true}
-                      size={12}
-                      gap={8}
-                      enableHaptics={true}
-                      palette={{
-                        on: Colors.gray[800],
-                        off: Colors.gray[200],
-                      }}
-                    />
-                  </View>
-                </View>
-
-                {/* Bottom Nav - matches onboarding bottomNav */}
-                <Animated.View entering={FadeIn.delay(800).duration(400)} style={styles.welcomeBottomNav}>
-                  <AnimatedButton
-                    idleText="Continue"
-                    loadingText="Loading"
-                    successText="Let's go"
-                    onPress={async () => {}}
-                    onSuccess={handleContinue}
-                  />
-                </Animated.View>
-              </View>
-            </SafeAreaView>
-          </Animated.View>
-        ) : isFirstTimeUser === false ? (
-          // Returning user: welcome back + pulse animation, proceeds after one loop
-          <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-            <Animated.Text
-              entering={FadeIn.delay(200).duration(400)}
-              style={styles.welcomeTitle}
-            >
-              Welcome back to Echo
-            </Animated.Text>
-            <View style={{ marginTop: Spacing['2xl'] }}>
-              <Matrix
-                rows={7}
-                cols={7}
-                frames={pulse}
-                fps={6}
-                loop={false}
-                autoplay={true}
-                size={12}
-                gap={8}
-                enableHaptics={true}
-                onComplete={() => setAppReady(true)}
-                palette={{
-                  on: Colors.gray[800],
-                  off: Colors.gray[200],
-                }}
-              />
-            </View>
-          </View>
-        ) : null}
+        {isFirstTimeUser === false && fontsLoaded ? (
+          // Returning user: MatrixSplash 3x3 grid animation
+          <MatrixSplash duration={3000} onFinish={() => setAppReady(true)} />
+        ) : (
+          // Loading or first-time user: just show background
+          <View style={{ flex: 1, backgroundColor: Brand.background }} />
+        )}
       </GestureHandlerRootView>
     );
   }
@@ -280,37 +193,5 @@ function RootLayout() {
     </GestureHandlerRootView>
   );
 }
-
-const styles = StyleSheet.create({
-  // Welcome screen styles - match onboarding.tsx layout
-  welcomeContainer: {
-    flex: 1,
-    backgroundColor: Brand.background,
-  },
-  welcomeContent: {
-    flex: 1,
-    paddingHorizontal: Spacing.lg,
-  },
-  welcomeHeaderPlaceholder: {
-    // Matches onboarding header (40 + paddingTop) + stepIndicator (paddingTop + dots)
-    height: 40 + Spacing.sm + Spacing.lg + 8 + Spacing.lg,
-  },
-  welcomeContentArea: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  welcomeTitle: {
-    fontFamily: Typography.family.bold,
-    fontSize: Typography.size['3xl'],
-    color: Colors.gray[800],
-    textAlign: 'center',
-  },
-  welcomeBottomNav: {
-    paddingBottom: Spacing.xl,
-    paddingTop: Spacing.lg,
-    alignItems: 'center',
-  },
-});
 
 export default RootLayout;
