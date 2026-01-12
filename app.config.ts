@@ -25,6 +25,12 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   name: getAppName(),
   slug: "echo",
   version: "1.0.0",
+  updates: {
+    url: "https://u.expo.dev/da33264b-064b-4011-a337-57d25ffbdb22",
+  },
+  runtimeVersion: {
+    policy: "appVersion",
+  },
   orientation: "portrait",
   icon: "./assets/images/icon.png",
   scheme: getScheme(),
