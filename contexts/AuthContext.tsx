@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState, useCallback, ReactNode } from 'react';
 import { Session, User } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabase';
+import { Sentry } from '@/lib/sentry';
 
 type AuthContextType = {
   session: Session | null;
@@ -26,6 +27,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (error) {
         // Handle invalid refresh token by clearing the session
         console.warn('[AuthContext] Session error:', error.message);
+        Sentry.captureException(error, {
+          tags: { context: 'auth', action: 'get_session' },
+          level: 'warning',
+        });
         setSession(null);
       } else {
         setSession(session);
@@ -47,7 +52,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signOut = useCallback(async () => {
-    await supabase.auth.signOut();
+    try {
+      await supabase.auth.signOut();
+    } catch (error) {
+      console.error('[AuthContext] Sign out error:', error);
+      Sentry.captureException(error, {
+        tags: { context: 'auth', action: 'sign_out' },
+      });
+      throw error;
+    }
   }, []);
 
   return (

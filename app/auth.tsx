@@ -14,6 +14,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Brand, Typography, Spacing, BorderRadius } from '@/constants/theme';
 import { AnimatedButton } from '@/components/AnimatedButton';
+import { Sentry } from '@/lib/sentry';
 
 const SUPABASE_URL = process.env.EXPO_PUBLIC_SUPABASE_URL;
 
@@ -44,8 +45,13 @@ export default function AuthScreen() {
     const data = await res.json();
 
     if (!res.ok) {
+      const error = new Error(data.error || 'Failed to send code');
+      Sentry.captureException(error, {
+        tags: { screen: 'auth', action: 'send_otp' },
+        extra: { email: currentEmail },
+      });
       Alert.alert('Error', data.error || 'Failed to send code');
-      throw new Error(data.error);
+      throw error;
     }
   }, []);
 
@@ -114,7 +120,7 @@ const styles = StyleSheet.create({
     marginBottom: Spacing['2xl'],
   },
   title: {
-    fontFamily: Typography.family.bold,
+    fontFamily: Typography.header.bold,
     fontSize: Typography.size['4xl'],
     color: Brand.text,
   },

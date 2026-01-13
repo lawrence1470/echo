@@ -1,10 +1,49 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
+import Svg, { Rect, Defs, LinearGradient, Stop } from 'react-native-svg';
 import { Colors, Typography, Spacing, BorderRadius, Brand } from '@/constants/theme';
+import { MatrixGrid } from '@/components/MatrixGrid';
 
 interface EmptyPortraitProps {
   currentEntries: number;
   minimumRequired: number;
+}
+
+function SegmentedProgress({ progress }: { progress: number }) {
+  const segmentCount = 10;
+  const segmentWidth = 16;
+  const segmentHeight = 10;
+  const segmentGap = 4;
+  const totalWidth = segmentCount * (segmentWidth + segmentGap) - segmentGap;
+  const filledSegments = Math.round((progress / 100) * segmentCount);
+
+  return (
+    <View style={styles.progressBar}>
+      <Svg width={totalWidth} height={segmentHeight}>
+        <Defs>
+          <LinearGradient id="segment-on" x1="0%" y1="0%" x2="0%" y2="100%">
+            <Stop offset="0%" stopColor={Colors.gray[800]} stopOpacity={1} />
+            <Stop offset="100%" stopColor={Colors.gray[700]} stopOpacity={0.8} />
+          </LinearGradient>
+        </Defs>
+        {Array.from({ length: segmentCount }).map((_, i) => {
+          const isOn = i < filledSegments;
+          return (
+            <Rect
+              key={i}
+              x={i * (segmentWidth + segmentGap)}
+              y={0}
+              width={segmentWidth}
+              height={segmentHeight}
+              rx={2}
+              fill={isOn ? 'url(#segment-on)' : Colors.gray[200]}
+              opacity={isOn ? 1 : 0.2}
+            />
+          );
+        })}
+      </Svg>
+    </View>
+  );
 }
 
 export function EmptyPortrait({ currentEntries, minimumRequired }: EmptyPortraitProps) {
@@ -13,8 +52,8 @@ export function EmptyPortrait({ currentEntries, minimumRequired }: EmptyPortrait
 
   return (
     <View style={styles.container}>
-      <View style={styles.iconContainer}>
-        <Text style={styles.icon}>🌱</Text>
+      <View style={styles.matrixContainer}>
+        <MatrixGrid />
       </View>
 
       <Text style={styles.title}>Your Portrait is Growing</Text>
@@ -23,11 +62,8 @@ export function EmptyPortrait({ currentEntries, minimumRequired }: EmptyPortrait
         We need a few more journal entries to start discovering your personality patterns.
       </Text>
 
-      {/* Progress indicator */}
       <View style={styles.progressSection}>
-        <View style={styles.progressTrack}>
-          <View style={[styles.progressFill, { width: `${progress}%` }]} />
-        </View>
+        <SegmentedProgress progress={progress} />
         <Text style={styles.progressText}>
           {currentEntries} of {minimumRequired} entries
         </Text>
@@ -41,22 +77,6 @@ export function EmptyPortrait({ currentEntries, minimumRequired }: EmptyPortrait
         </Text>
       </View>
 
-      {/* Tips */}
-      <View style={styles.tipsContainer}>
-        <Text style={styles.tipsTitle}>Tips for better insights:</Text>
-        <View style={styles.tip}>
-          <Text style={styles.tipBullet}>•</Text>
-          <Text style={styles.tipText}>Share how you feel about experiences</Text>
-        </View>
-        <View style={styles.tip}>
-          <Text style={styles.tipBullet}>•</Text>
-          <Text style={styles.tipText}>Describe your thoughts and reactions</Text>
-        </View>
-        <View style={styles.tip}>
-          <Text style={styles.tipBullet}>•</Text>
-          <Text style={styles.tipText}>Journal about different areas of life</Text>
-        </View>
-      </View>
     </View>
   );
 }
@@ -68,14 +88,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     padding: Spacing.xl,
   },
-  iconContainer: {
-    marginBottom: Spacing.lg,
-  },
-  icon: {
-    fontSize: 64,
+  matrixContainer: {
+    marginBottom: Spacing.xl,
+    alignItems: 'center',
   },
   title: {
-    fontFamily: Typography.family.bold,
+    fontFamily: Typography.header.bold,
     fontSize: Typography.size['2xl'],
     color: Brand.text,
     marginBottom: Spacing.sm,
@@ -89,22 +107,12 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.xl,
     lineHeight: Typography.size.base * Typography.leading.relaxed,
   },
-  // Progress
   progressSection: {
-    width: '100%',
+    alignItems: 'center',
     marginBottom: Spacing.lg,
   },
-  progressTrack: {
-    height: 8,
-    backgroundColor: Colors.gray[200],
-    borderRadius: 4,
-    overflow: 'hidden',
+  progressBar: {
     marginBottom: Spacing.xs,
-  },
-  progressFill: {
-    height: '100%',
-    backgroundColor: Colors.gray[700],
-    borderRadius: 4,
   },
   progressText: {
     fontFamily: Typography.family.medium,
@@ -112,7 +120,6 @@ const styles = StyleSheet.create({
     color: Brand.textMuted,
     textAlign: 'center',
   },
-  // Callout
   callout: {
     backgroundColor: Colors.gray[100],
     paddingHorizontal: Spacing.md,
@@ -124,39 +131,5 @@ const styles = StyleSheet.create({
     fontFamily: Typography.family.semibold,
     fontSize: Typography.size.sm,
     color: Brand.text,
-  },
-  // Tips
-  tipsContainer: {
-    width: '100%',
-    backgroundColor: Brand.card,
-    borderRadius: BorderRadius.lg,
-    borderWidth: 1,
-    borderColor: Brand.cardBorder,
-    padding: Spacing.md,
-  },
-  tipsTitle: {
-    fontFamily: Typography.family.semibold,
-    fontSize: Typography.size.sm,
-    color: Brand.text,
-    marginBottom: Spacing.sm,
-  },
-  tip: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    marginBottom: Spacing.xs,
-  },
-  tipBullet: {
-    fontFamily: Typography.family.regular,
-    fontSize: Typography.size.sm,
-    color: Brand.textMuted,
-    marginRight: Spacing.xs,
-    lineHeight: Typography.size.sm * Typography.leading.relaxed,
-  },
-  tipText: {
-    flex: 1,
-    fontFamily: Typography.family.regular,
-    fontSize: Typography.size.sm,
-    color: Brand.textSecondary,
-    lineHeight: Typography.size.sm * Typography.leading.relaxed,
   },
 });

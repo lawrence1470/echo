@@ -599,7 +599,7 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.lg,
   },
   subscriptionTitle: {
-    fontFamily: Typography.family.bold,
+    fontFamily: Typography.header.bold,
     fontSize: Typography.size.xl,
     color: Brand.text,
     marginBottom: Spacing.xs,

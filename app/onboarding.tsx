@@ -281,7 +281,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.md,
   },
   title: {
-    fontFamily: Typography.family.bold,
+    fontFamily: Typography.header.bold,
     fontSize: Typography.size['2xl'],
     color: Colors.gray[800],
     textAlign: 'center',

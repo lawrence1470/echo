@@ -1,13 +1,18 @@
-import { Stack, useRouter, useSegments } from 'expo-router';
+import { Stack, useRouter, useSegments, useNavigationContainerRef } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import {
   useFonts,
-  Urbanist_400Regular,
-  Urbanist_500Medium,
-  Urbanist_600SemiBold,
-  Urbanist_700Bold,
-} from '@expo-google-fonts/urbanist';
+  SpaceGrotesk_400Regular,
+  SpaceGrotesk_500Medium,
+  SpaceGrotesk_600SemiBold,
+  SpaceGrotesk_700Bold,
+} from '@expo-google-fonts/space-grotesk';
+import {
+  Exo2_500Medium,
+  Exo2_600SemiBold,
+  Exo2_700Bold,
+} from '@expo-google-fonts/exo-2';
 import { useEffect, useState } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
@@ -18,6 +23,10 @@ import { STORAGE_KEYS } from '@/constants/storage';
 import { MatrixSplash } from '@/components/MatrixSplash';
 import { AuthProvider, useAuth } from '@/contexts/AuthContext';
 import { OnboardingProvider, useOnboardingStatus } from '@/contexts/OnboardingContext';
+import { initSentry, navigationIntegration, identifyUser, clearUser, Sentry } from '@/lib/sentry';
+
+// Initialize Sentry before app renders
+initSentry();
 
 SplashScreen.preventAutoHideAsync();
 
@@ -29,6 +38,23 @@ function RootLayoutNav() {
   const { session, isLoading } = useAuth();
   const { isFirstTime, isLoading: onboardingLoading, resetOnboarding } = useOnboardingStatus();
   const [isNavigationReady, setIsNavigationReady] = useState(false);
+  const navigationRef = useNavigationContainerRef();
+
+  // Register navigation container with Sentry for route tracking
+  useEffect(() => {
+    if (navigationRef) {
+      navigationIntegration.registerNavigationContainer(navigationRef);
+    }
+  }, [navigationRef]);
+
+  // Identify user in Sentry when session changes
+  useEffect(() => {
+    if (session?.user) {
+      identifyUser(session.user.id, session.user.email);
+    } else if (!isLoading) {
+      clearUser();
+    }
+  }, [session, isLoading]);
 
   // TODO: Remove after testing - resets onboarding flag once on app start
   useEffect(() => {
@@ -137,10 +163,13 @@ function RootLayoutNav() {
 
 function RootLayout() {
   const [fontsLoaded] = useFonts({
-    Urbanist_400Regular,
-    Urbanist_500Medium,
-    Urbanist_600SemiBold,
-    Urbanist_700Bold,
+    SpaceGrotesk_400Regular,
+    SpaceGrotesk_500Medium,
+    SpaceGrotesk_600SemiBold,
+    SpaceGrotesk_700Bold,
+    Exo2_500Medium,
+    Exo2_600SemiBold,
+    Exo2_700Bold,
   });
   const [appReady, setAppReady] = useState(false);
   const [isFirstTimeUser, setIsFirstTimeUser] = useState<boolean | null>(null);
@@ -194,4 +223,4 @@ function RootLayout() {
   );
 }
 
-export default RootLayout;
+export default Sentry.wrap(RootLayout);

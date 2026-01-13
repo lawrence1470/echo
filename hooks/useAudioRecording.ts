@@ -8,8 +8,22 @@ import {
   useAudioRecorderState,
 } from 'expo-audio';
 import { supabase } from '@/lib/supabase';
+import { Sentry } from '@/lib/sentry';
 
 const SUPABASE_URL = process.env.EXPO_PUBLIC_SUPABASE_URL;
+
+// Audio processing constants for voice isolation
+const NOISE_FLOOR_DB = -45; // dB level below which we consider background noise
+const VOICE_THRESHOLD_DB = -35; // dB level above which we're confident it's voice
+const SMOOTHING_FACTOR = 0.3; // Lower = smoother, higher = more responsive
+const MIN_LEVEL = 0; // Minimum output level
+const MAX_LEVEL = 1; // Maximum output level
+
+// Recording options with metering enabled
+const RECORDING_OPTIONS_WITH_METERING = {
+  ...RecordingPresets.HIGH_QUALITY,
+  isMeteringEnabled: true,
+};
 
 // React Native FormData file type
 interface FormDataFile {
@@ -42,17 +56,64 @@ export function useAudioRecording(config: AudioRecordingConfig = {}): AudioRecor
   const [durationMillis, setDurationMillis] = useState(0);
   const [audioLevel, setAudioLevel] = useState(0);
 
-  const audioRecorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
-  const recorderState = useAudioRecorderState(audioRecorder);
+  const audioRecorder = useAudioRecorder(RECORDING_OPTIONS_WITH_METERING);
+  // Poll recorder state every 50ms for responsive audio visualization
+  const recorderState = useAudioRecorderState(audioRecorder, 50);
 
   const durationIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const meteringIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const configRef = useRef(config);
+  const smoothedLevelRef = useRef(0); // For smoothing audio levels
 
   // Keep config ref updated
   useEffect(() => {
     configRef.current = config;
   }, [config]);
+
+  // Process metering data reactively when recording
+  useEffect(() => {
+    if (state !== 'recording') {
+      return;
+    }
+
+    const metering = recorderState.metering;
+    console.log('[AudioRecording] Metering value:', metering);
+
+    if (metering !== undefined && metering !== null) {
+      // metering is in dB (negative values, typically -160 to 0)
+      const dbLevel = metering;
+
+      // Apply noise gate - ignore levels below noise floor
+      let normalizedLevel = 0;
+
+      if (dbLevel > NOISE_FLOOR_DB) {
+        // Map from noise floor to 0dB range into 0-1 range
+        // With extra boost for levels above voice threshold
+        if (dbLevel > VOICE_THRESHOLD_DB) {
+          // Strong voice signal - map to upper range (0.4 - 1.0)
+          const voiceRange = 0 - VOICE_THRESHOLD_DB; // e.g., 35dB range
+          const voiceLevel = (dbLevel - VOICE_THRESHOLD_DB) / voiceRange;
+          normalizedLevel = 0.4 + (voiceLevel * 0.6);
+        } else {
+          // Weak signal above noise floor - map to lower range (0 - 0.4)
+          const quietRange = VOICE_THRESHOLD_DB - NOISE_FLOOR_DB; // e.g., 10dB range
+          const quietLevel = (dbLevel - NOISE_FLOOR_DB) / quietRange;
+          normalizedLevel = quietLevel * 0.4;
+        }
+      }
+
+      // Clamp to valid range
+      normalizedLevel = Math.max(MIN_LEVEL, Math.min(MAX_LEVEL, normalizedLevel));
+
+      // Apply smoothing for more natural response
+      smoothedLevelRef.current =
+        smoothedLevelRef.current * (1 - SMOOTHING_FACTOR) +
+        normalizedLevel * SMOOTHING_FACTOR;
+
+      const finalLevel = smoothedLevelRef.current;
+      setAudioLevel(finalLevel);
+      configRef.current.onAudioLevel?.(finalLevel);
+    }
+  }, [state, recorderState.metering]);
 
   // Configure audio mode for recording
   const configureAudio = useCallback(async () => {
@@ -87,21 +148,16 @@ export function useAudioRecording(config: AudioRecordingConfig = {}): AudioRecor
         setDurationMillis(prev => prev + 100);
       }, 100);
 
-      // Simulate audio level updates since expo-audio may not have direct metering
-      // This creates a subtle animation effect based on random values
-      meteringIntervalRef.current = setInterval(() => {
-        // Generate a subtle variation for visual feedback
-        // In production, you might want to use actual audio analysis
-        const baseLevel = 0.3;
-        const variation = Math.random() * 0.4;
-        const level = Math.min(1, baseLevel + variation);
-        setAudioLevel(level);
-        configRef.current.onAudioLevel?.(level);
-      }, 100);
+      // Reset smoothed level (metering is handled by useEffect)
+      smoothedLevelRef.current = 0;
 
       console.log('[AudioRecording] Recording started');
     } catch (error) {
       console.error('[AudioRecording] Failed to start:', error);
+      Sentry.captureException(error, {
+        tags: { feature: 'audio_recording', action: 'start' },
+        extra: { state },
+      });
       configRef.current.onError?.(error as Error);
       throw error;
     }
@@ -118,16 +174,14 @@ export function useAudioRecording(config: AudioRecordingConfig = {}): AudioRecor
         durationIntervalRef.current = null;
       }
 
-      // Clear metering interval
-      if (meteringIntervalRef.current) {
-        clearInterval(meteringIntervalRef.current);
-        meteringIntervalRef.current = null;
-      }
-
       setAudioLevel(0);
+      smoothedLevelRef.current = 0;
 
       // Stop the recording
-      const uri = await audioRecorder.stop();
+      await audioRecorder.stop();
+
+      // Get the recording URI from recorder state
+      const uri = recorderState.url;
 
       console.log('[AudioRecording] Recording saved to:', uri);
 
@@ -156,6 +210,12 @@ export function useAudioRecording(config: AudioRecordingConfig = {}): AudioRecor
       formData.append('transcribe_only', 'true');
 
       console.log('[AudioRecording] Uploading to transcription service...');
+      Sentry.addBreadcrumb({
+        category: 'audio',
+        message: 'Uploading audio for transcription',
+        level: 'info',
+        data: { durationMillis },
+      });
 
       // Send to edge function for transcription
       const response = await fetch(`${SUPABASE_URL}/functions/v1/transcribe-audio`, {
@@ -181,11 +241,15 @@ export function useAudioRecording(config: AudioRecordingConfig = {}): AudioRecor
       return transcription;
     } catch (error) {
       console.error('[AudioRecording] Error:', error);
+      Sentry.captureException(error, {
+        tags: { feature: 'audio_recording', action: 'stop_transcribe' },
+        extra: { durationMillis },
+      });
       setState('idle');
       configRef.current.onError?.(error as Error);
       return null;
     }
-  }, [audioRecorder]);
+  }, [audioRecorder, durationMillis]);
 
   // Cancel recording without transcribing
   const cancelRecording = useCallback(async () => {
@@ -197,13 +261,10 @@ export function useAudioRecording(config: AudioRecordingConfig = {}): AudioRecor
         clearInterval(durationIntervalRef.current);
         durationIntervalRef.current = null;
       }
-      if (meteringIntervalRef.current) {
-        clearInterval(meteringIntervalRef.current);
-        meteringIntervalRef.current = null;
-      }
 
       setAudioLevel(0);
       setDurationMillis(0);
+      smoothedLevelRef.current = 0;
 
       // Stop recording without processing
       if (recorderState.isRecording) {
@@ -213,6 +274,10 @@ export function useAudioRecording(config: AudioRecordingConfig = {}): AudioRecor
       setState('idle');
     } catch (error) {
       console.error('[AudioRecording] Cancel error:', error);
+      Sentry.captureException(error, {
+        tags: { feature: 'audio_recording', action: 'cancel' },
+        level: 'warning',
+      });
       setState('idle');
     }
   }, [audioRecorder, recorderState.isRecording]);
@@ -222,9 +287,6 @@ export function useAudioRecording(config: AudioRecordingConfig = {}): AudioRecor
     return () => {
       if (durationIntervalRef.current) {
         clearInterval(durationIntervalRef.current);
-      }
-      if (meteringIntervalRef.current) {
-        clearInterval(meteringIntervalRef.current);
       }
     };
   }, []);

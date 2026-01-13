@@ -1,11 +1,11 @@
 import { Tabs, useRouter } from 'expo-router';
-import { View, StyleSheet, Dimensions } from 'react-native';
+import { View, Text, StyleSheet, Dimensions } from 'react-native';
 import { Pressable } from 'react-native-gesture-handler';
 import { Feather } from '@expo/vector-icons';
 import { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import Svg, { Path } from 'react-native-svg';
 import Orb from '@/components/Orb';
-import { Brand, Colors, Spacing } from '@/constants/theme';
+import { Brand, Colors, Typography } from '@/constants/theme';
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
@@ -117,13 +117,14 @@ function TabButton({ icon, label, isFocused, onPress, side }: TabButtonProps) {
         size={TAB_ICON_SIZE}
         color={isFocused ? Colors.white : Colors.gray[500]}
       />
-      {/* Animated underline */}
-      <Animated.View
+      <Text
         style={[
-          styles.activeIndicator,
-          { opacity: isFocused ? 1 : 0 },
+          styles.tabLabel,
+          { color: isFocused ? Colors.white : Colors.gray[500] },
         ]}
-      />
+      >
+        {label}
+      </Text>
     </AnimatedPressable>
   );
 }
@@ -332,21 +333,20 @@ const styles = StyleSheet.create({
   tabButton: {
     alignItems: 'center',
     justifyContent: 'center',
-    width: 56,
+    width: 64,
     height: 44,
+    gap: 4,
   },
 
   leftTab: {},
 
   rightTab: {},
 
-  activeIndicator: {
-    position: 'absolute',
-    bottom: 4,
-    width: 18,
-    height: 2,
-    borderRadius: 1,
-    backgroundColor: Colors.white,
+  tabLabel: {
+    fontFamily: Typography.header.medium,
+    fontSize: 10,
+    textTransform: 'uppercase',
+    letterSpacing: 1,
   },
 
   // Orb - sits in the notch

@@ -310,18 +310,6 @@ export const wave: Frame[] = (() => {
   return frames;
 })();
 
-export const echoLogo: Frame = [
-  [0.1, 0.1, 0.44, 0.68, 1.0, 0.68, 0.44, 0.1, 0.1],
-  [0.1, 0.44, 0.84, 1.0, 1.0, 1.0, 0.84, 0.44, 0.1],
-  [0.44, 0.84, 1.0, 0.68, 0.44, 0.68, 1.0, 0.84, 0.44],
-  [0.68, 1.0, 0.68, 0.1, 0.1, 0.1, 0.68, 1.0, 0.68],
-  [1.0, 1.0, 0.44, 0.1, 1.0, 0.1, 0.44, 1.0, 1.0],
-  [0.68, 1.0, 0.68, 0.1, 0.1, 0.1, 0.68, 1.0, 0.68],
-  [0.44, 0.84, 1.0, 0.68, 0.44, 0.68, 1.0, 0.84, 0.44],
-  [0.1, 0.44, 0.84, 1.0, 1.0, 1.0, 0.84, 0.44, 0.1],
-  [0.1, 0.1, 0.44, 0.68, 1.0, 0.68, 0.44, 0.1, 0.1],
-];
-
 export const snake: Frame[] = (() => {
   const frames: Frame[] = [];
   const rows = 7;
@@ -490,7 +478,44 @@ export const rain: Frame[] = (() => {
   return frames;
 })();
 
-// Mini logo - simplified 7x7 version (two vertical bars)
+// Spinner animation - rotating dots in a circle
+export const spinner: Frame[] = (() => {
+  const frames: Frame[] = [];
+  const positions: Array<[number, number]> = [
+    [1, 3], [1, 4], [2, 5], [3, 5], [4, 5], [5, 4],
+    [5, 3], [5, 2], [4, 1], [3, 1], [2, 1], [1, 2],
+  ];
+
+  for (let f = 0; f < 12; f++) {
+    const frame = emptyFrame(7, 7);
+    for (let i = 0; i < 4; i++) {
+      const idx = (f + i) % positions.length;
+      const [r, c] = positions[idx];
+      frame[r][c] = 1 - i * 0.25;
+    }
+    frames.push(frame);
+  }
+  return frames;
+})();
+
+// Eleven Logo - pulsing vertical bars
+export const elevenLogo: Frame[] = (() => {
+  const frames: Frame[] = [];
+  for (let f = 0; f < 30; f++) {
+    const frame = emptyFrame(7, 7);
+    const phase = (f / 30) * Math.PI * 2;
+    const intensity = ((Math.sin(phase) + 1) / 2) * 0.3 + 0.7;
+
+    for (let r = 1; r <= 5; r++) {
+      frame[r][2] = intensity;
+      frame[r][4] = intensity;
+    }
+    frames.push(frame);
+  }
+  return frames;
+})();
+
+// Mini logo - simplified 7x7 version (two vertical bars) - static
 export const logoMini: Frame = (() => {
   const frame = emptyFrame(7, 7);
   for (let r = 1; r <= 5; r++) {

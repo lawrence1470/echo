@@ -21,6 +21,7 @@ import Animated, {
 import * as Haptics from 'expo-haptics';
 import { Brand, Typography, Spacing, BorderRadius, Colors } from '@/constants/theme';
 import { supabase } from '@/lib/supabase';
+import { Sentry } from '@/lib/sentry';
 import { useFocusEffect } from '@react-navigation/native';
 import Orb from '@/components/Orb';
 import LivingBorder from '@/components/LivingBorder';
@@ -294,39 +295,50 @@ export default function EntriesScreen() {
   });
 
   const fetchEntries = useCallback(async () => {
-    const { data: { session } } = await supabase.auth.getSession();
-    if (!session) return;
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) return;
 
-    // Fetch entries and insight in parallel
-    const [entriesResult, insightResult] = await Promise.all([
-      supabase
-        .from('diary_entries')
-        .select('*')
-        .eq('user_id', session.user.id)
-        .order('created_at', { ascending: false }),
-      supabase
-        .from('user_insights')
-        .select('insight_text')
-        .eq('user_id', session.user.id)
-        .single(),
-    ]);
+      // Fetch entries and insight in parallel
+      const [entriesResult, insightResult] = await Promise.all([
+        supabase
+          .from('diary_entries')
+          .select('*')
+          .eq('user_id', session.user.id)
+          .order('created_at', { ascending: false }),
+        supabase
+          .from('user_insights')
+          .select('insight_text')
+          .eq('user_id', session.user.id)
+          .single(),
+      ]);
 
-    if (!entriesResult.error && entriesResult.data) {
-      setEntries(entriesResult.data);
-      // Set initial year from first entry
-      if (entriesResult.data.length > 0 && entriesResult.data[0].created_at) {
-        const firstYear = new Date(entriesResult.data[0].created_at).getFullYear();
-        setCurrentYear(firstYear);
-        previousYearRef.current = firstYear;
+      if (entriesResult.error) {
+        Sentry.captureException(entriesResult.error, {
+          tags: { screen: 'home', action: 'fetch_entries' },
+        });
+      } else if (entriesResult.data) {
+        setEntries(entriesResult.data);
+        // Set initial year from first entry
+        if (entriesResult.data.length > 0 && entriesResult.data[0].created_at) {
+          const firstYear = new Date(entriesResult.data[0].created_at).getFullYear();
+          setCurrentYear(firstYear);
+          previousYearRef.current = firstYear;
+        }
       }
-    }
 
-    // Set insight if available
-    if (!insightResult.error && insightResult.data?.insight_text) {
-      setWeeklyInsight(insightResult.data.insight_text);
-    }
+      // Set insight if available (don't capture error for missing insight - expected for new users)
+      if (!insightResult.error && insightResult.data?.insight_text) {
+        setWeeklyInsight(insightResult.data.insight_text);
+      }
 
-    setLoading(false);
+      setLoading(false);
+    } catch (error) {
+      Sentry.captureException(error, {
+        tags: { screen: 'home', action: 'fetch_entries' },
+      });
+      setLoading(false);
+    }
   }, []);
 
   useFocusEffect(
@@ -474,7 +486,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   title: {
-    fontFamily: Typography.family.bold,
+    fontFamily: Typography.header.bold,
     fontSize: Typography.size['2xl'],
     color: Colors.gray[900], // anti-flash-white for emphasis
   },

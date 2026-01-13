@@ -17,6 +17,7 @@ import MicrophonePermissionPrompt from '@/components/MicrophonePermissionPrompt'
 import { useAudioRecording } from '@/hooks/useAudioRecording';
 import { useMicrophonePermission } from '@/hooks/useMicrophonePermission';
 import { supabase } from '@/lib/supabase';
+import { Sentry } from '@/lib/sentry';
 
 const SUPABASE_URL = process.env.EXPO_PUBLIC_SUPABASE_URL;
 
@@ -68,6 +69,9 @@ export default function RecordScreen() {
     },
     onError: (error) => {
       console.error('❌ Recording/Transcription error:', error);
+      Sentry.captureException(error, {
+        tags: { screen: 'record', feature: 'recording' },
+      });
       Alert.alert('Error', error.message || 'Recording failed');
     },
   });
@@ -114,6 +118,10 @@ export default function RecordScreen() {
       return streak;
     } catch (error) {
       console.log('⚠️ Streak calculation failed:', error);
+      Sentry.captureException(error, {
+        tags: { feature: 'streak', action: 'calculate' },
+        level: 'warning',
+      });
       return 1;
     }
   };
@@ -138,6 +146,11 @@ export default function RecordScreen() {
       };
     } catch (error) {
       console.log('⚠️ Process entry failed, using fallback:', error);
+      Sentry.captureException(error, {
+        tags: { feature: 'entry', action: 'process' },
+        level: 'warning',
+        extra: { textLength: text.length },
+      });
       return {
         title: 'Untitled Entry',
         sentiment: { score: 0, label: 'neutral', emotions: [] },
@@ -195,13 +208,23 @@ export default function RecordScreen() {
         },
       }).then(res => res.json())
         .then(data => console.log('💡 Insight updated:', data.insight?.substring(0, 50)))
-        .catch(err => console.log('⚠️ Insight generation failed:', err));
+        .catch(err => {
+          console.log('⚠️ Insight generation failed:', err);
+          Sentry.captureException(err, {
+            tags: { feature: 'insight', action: 'generate' },
+            level: 'warning',
+          });
+        });
 
       // Show success animation
       setIsSaving(false);
       setShowSuccess(true);
     } catch (error: any) {
       console.log('❌ Save error:', error);
+      Sentry.captureException(error, {
+        tags: { screen: 'record', action: 'save_entry' },
+        extra: { transcriptionLength: textToSave.length, category: selectedCategory },
+      });
       Alert.alert('Error', error.message || 'Failed to save entry');
       setIsSaving(false);
     }
@@ -383,7 +406,7 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.lg,
   },
   prompt: {
-    fontFamily: Typography.family.bold,
+    fontFamily: Typography.header.bold,
     fontSize: Typography.size['2xl'],
     color: Colors.gray[900], // anti-flash-white for emphasis
     textAlign: 'center',

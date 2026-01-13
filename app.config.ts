@@ -80,6 +80,13 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     ],
     "expo-web-browser",
     "expo-audio",
+    [
+      "@sentry/react-native/expo",
+      {
+        organization: "echo-s4",
+        project: "react-native",
+      },
+    ],
   ],
   experiments: {
     typedRoutes: true,

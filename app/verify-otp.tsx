@@ -19,6 +19,7 @@ import { Brand, Typography, Spacing, BorderRadius, Colors } from '@/constants/th
 import { supabase } from '@/lib/supabase';
 import type { VerifyOtpResponse, SendOtpResponse } from '@/types/database';
 import { AnimatedButton, AnimatedButtonRef } from '@/components/AnimatedButton';
+import { Sentry } from '@/lib/sentry';
 
 const SUPABASE_URL = process.env.EXPO_PUBLIC_SUPABASE_URL;
 
@@ -48,16 +49,25 @@ export default function VerifyOtpScreen() {
     const data = await res.json() as VerifyOtpResponse & { error?: string };
 
     if (!res.ok) {
+      const err = new Error(data.error || 'Invalid code');
+      Sentry.captureException(err, {
+        tags: { screen: 'verify_otp', action: 'verify_code_api' },
+        level: 'warning',
+      });
       Alert.alert('Error', data.error || 'Invalid code');
       otpRef.current?.clear();
       setCode('');
-      throw new Error(data.error || 'Invalid code');
+      throw err;
     }
 
     // Use the token to sign in
     if (!data.token) {
+      const err = new Error('No token received');
+      Sentry.captureException(err, {
+        tags: { screen: 'verify_otp', action: 'missing_token' },
+      });
       Alert.alert('Error', 'No token received');
-      throw new Error('No token received');
+      throw err;
     }
 
     const { error } = await supabase.auth.verifyOtp({
@@ -66,6 +76,9 @@ export default function VerifyOtpScreen() {
     });
 
     if (error) {
+      Sentry.captureException(error, {
+        tags: { screen: 'verify_otp', action: 'supabase_verify' },
+      });
       Alert.alert('Error', error.message);
       otpRef.current?.clear();
       setCode('');
@@ -111,6 +124,10 @@ export default function VerifyOtpScreen() {
       const data = await res.json() as SendOtpResponse & { error?: string };
 
       if (!res.ok) {
+        Sentry.captureException(new Error(data.error || 'Failed to send code'), {
+          tags: { screen: 'verify_otp', action: 'resend_otp' },
+          level: 'warning',
+        });
         Alert.alert('Error', data.error || 'Failed to send code');
       } else {
         Alert.alert('Code sent', 'Check your email for a new code');
@@ -118,6 +135,9 @@ export default function VerifyOtpScreen() {
         setCode('');
       }
     } catch (error) {
+      Sentry.captureException(error, {
+        tags: { screen: 'verify_otp', action: 'resend_otp' },
+      });
       Alert.alert('Error', 'Something went wrong');
     }
 
@@ -215,7 +235,7 @@ const styles = StyleSheet.create({
     paddingTop: Spacing['2xl'],
   },
   title: {
-    fontFamily: Typography.family.bold,
+    fontFamily: Typography.header.bold,
     fontSize: Typography.size['4xl'],
     color: Brand.text,
   },

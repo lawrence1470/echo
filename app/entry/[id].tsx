@@ -5,6 +5,7 @@ import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Brand, Typography, Spacing, BorderRadius } from '@/constants/theme';
 import { supabase } from '@/lib/supabase';
+import { Sentry } from '@/lib/sentry';
 
 interface DiaryEntry {
   id: string;
@@ -27,14 +28,26 @@ export default function EntryDetailScreen() {
     const fetchEntry = async () => {
       if (!id) return;
 
-      const { data, error } = await supabase
-        .from('diary_entries')
-        .select('*')
-        .eq('id', id)
-        .single();
+      try {
+        const { data, error } = await supabase
+          .from('diary_entries')
+          .select('*')
+          .eq('id', id)
+          .single();
 
-      if (!error && data) {
-        setEntry(data);
+        if (error) {
+          Sentry.captureException(error, {
+            tags: { screen: 'entry_detail', action: 'fetch_entry' },
+            extra: { entryId: id },
+          });
+        } else if (data) {
+          setEntry(data);
+        }
+      } catch (error) {
+        Sentry.captureException(error, {
+          tags: { screen: 'entry_detail', action: 'fetch_entry' },
+          extra: { entryId: id },
+        });
       }
       setLoading(false);
     };
@@ -163,7 +176,7 @@ const styles = StyleSheet.create({
     paddingBottom: Spacing['3xl'],
   },
   date: {
-    fontFamily: Typography.family.bold,
+    fontFamily: Typography.header.bold,
     fontSize: Typography.size.xl,
     color: Brand.text,
     marginBottom: Spacing.xs,

@@ -182,7 +182,7 @@ const styles = StyleSheet.create({
     top: "25%",
   },
   title: {
-    fontFamily: Typography.family.bold,
+    fontFamily: Typography.header.bold,
     fontSize: Typography.size["3xl"],
     marginBottom: 8,
   },

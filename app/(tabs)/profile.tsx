@@ -1,5 +1,5 @@
 import { useCallback } from 'react';
-import { View, Text, StyleSheet, ScrollView, Pressable } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Pressable, Dimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
@@ -16,7 +16,7 @@ import {
 import { usePersonalityPortrait } from '@/hooks/usePersonalityPortrait';
 import { useFocusEffect } from '@react-navigation/native';
 import { PersonalityTrait } from '@/types/database';
-import { Matrix, loader } from '@/components/Matrix';
+import { Preloader, PreloaderPresets } from '@/components/Preloader';
 
 const TRAIT_ORDER: PersonalityTrait[] = [
   'openness',
@@ -68,21 +68,7 @@ export default function ProfileScreen() {
         {/* Portrait Section */}
         {portraitLoading && !portrait ? (
           <View style={styles.loadingContainer}>
-            <Matrix
-              rows={7}
-              cols={7}
-              frames={loader}
-              fps={12}
-              loop={true}
-              autoplay={true}
-              size={10}
-              gap={6}
-              enableHaptics={false}
-              palette={{
-                on: Colors.gray[800],
-                off: Colors.gray[200],
-              }}
-            />
+            <Preloader {...PreloaderPresets.echo} />
           </View>
         ) : insufficientData || !portrait ? (
           <EmptyPortrait
@@ -149,7 +135,7 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.md,
   },
   title: {
-    fontFamily: Typography.family.bold,
+    fontFamily: Typography.header.bold,
     fontSize: Typography.size['3xl'],
     color: Brand.text,
   },
@@ -165,7 +151,7 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.gray[100],
   },
   loadingContainer: {
-    height: 300,
+    height: Dimensions.get('window').height - 200,
     alignItems: 'center',
     justifyContent: 'center',
   },

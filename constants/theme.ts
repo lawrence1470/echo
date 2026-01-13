@@ -1,6 +1,6 @@
 /**
  * MONOCHROMIA Design System
- * Minimalist monochromatic dark theme with Urbanist typography
+ * Minimalist monochromatic dark theme with Space Grotesk typography
  *
  * Palette Reference:
  * - black: #000000
@@ -70,12 +70,18 @@ export const Brand = {
 } as const;
 
 export const Typography = {
-  // Font family
+  // Font family - body text
   family: {
-    regular: 'Urbanist_400Regular',
-    medium: 'Urbanist_500Medium',
-    semibold: 'Urbanist_600SemiBold',
-    bold: 'Urbanist_700Bold',
+    regular: 'SpaceGrotesk_400Regular',
+    medium: 'SpaceGrotesk_500Medium',
+    semibold: 'SpaceGrotesk_600SemiBold',
+    bold: 'SpaceGrotesk_700Bold',
+  },
+  // Font family - headers (sci-fi aesthetic)
+  header: {
+    medium: 'Exo2_500Medium',
+    semibold: 'Exo2_600SemiBold',
+    bold: 'Exo2_700Bold',
   },
 
   // Font sizes

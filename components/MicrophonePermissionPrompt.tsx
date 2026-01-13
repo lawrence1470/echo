@@ -93,7 +93,7 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.lg,
   },
   title: {
-    fontFamily: Typography.family.semibold,
+    fontFamily: Typography.header.semibold,
     fontSize: Typography.size.xl,
     color: Brand.text,
     textAlign: 'center',

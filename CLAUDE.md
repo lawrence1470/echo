@@ -43,7 +43,7 @@ App variants are controlled via `APP_VARIANT` env var in `eas.json`, which `app.
 - Expo Router (file-based routing with typed routes)
 - TypeScript with strict mode
 - Supabase (auth, database, edge functions, storage)
-- Urbanist font family
+- Space Grotesk font family (sci-fi aesthetic)
 - React Native Reanimated for animations
 - React Native Skia for shader-based visuals (Orb component)
 
@@ -56,10 +56,16 @@ App variants are controlled via `APP_VARIANT` env var in `eas.json`, which `app.
 
 ### Core User Flow
 1. User taps floating Orb button in tab bar → opens `/record`
-2. Audio recording via expo-av, batch transcription via OpenAI Whisper (`useAudioRecording` hook)
-3. On save, entry goes to Supabase `diary_entries` table
-4. Edge function `process-entry` generates title + sentiment via GPT-4o-mini
-5. Entries displayed on home tab with sentiment visualization
+2. Audio recording via expo-audio with real-time metering (`useAudioRecording` hook)
+3. On stop, audio sent to `transcribe-audio` edge function (OpenAI Whisper)
+4. On save, entry goes to Supabase `diary_entries` table
+5. Edge function `process-entry` generates title + sentiment via GPT-4o-mini
+6. Entries displayed on home tab with sentiment visualization
+
+### Onboarding Flow
+- First-time users: `/auth` → `/onboarding` → `/(tabs)`
+- Returning users: `MatrixSplash` animation → `/(tabs)`
+- Controlled by `OnboardingContext` and `HAS_COMPLETED_ONBOARDING` AsyncStorage key
 
 ### Key Components
 - `Orb` - Skia shader-based animated visual, reacts to audio intensity
@@ -82,10 +88,20 @@ Key tables (see `types/database.ts` for full types):
 
 ### Design System
 Dark theme defined in `constants/theme.ts`:
-- **Font**: Urbanist (Regular, Medium, Semibold, Bold)
+- **Header Font**: Exo 2 (Medium, Semibold, Bold) - sci-fi aesthetic for titles
+- **Body Font**: Space Grotesk (Regular, Medium, Semibold, Bold) - readable body text
 - **Background**: Black (`#000000`)
 - **Cards**: Gray 50 (`#171717`)
 - **Text**: Gray 800 (`#E5E5E5`)
+
+**Font Usage:**
+```typescript
+// Headers (Exo 2) - for titles, prompts, main headings
+fontFamily: Typography.header.bold
+
+// Body (Space Grotesk) - for descriptions, labels, content
+fontFamily: Typography.family.regular
+```
 
 Exports: `Colors`, `Brand`, `Typography`, `Spacing`, `BorderRadius`, `Shadows`
 
@@ -96,13 +112,28 @@ import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/contexts/AuthContext';
 ```
 
+### Error Tracking (Sentry)
+- Initialized in `lib/sentry.ts`, wrapped around root layout via `Sentry.wrap()`
+- Navigation tracking via `reactNavigationIntegration`
+- User identification tied to Supabase auth session
+- Environment detection: `development` (local), `preview` (TestFlight), `production` (App Store)
+- Events tagged by screen/feature/action for filtering
+
 ### Environment Variables
 ```
 EXPO_PUBLIC_SUPABASE_URL
 EXPO_PUBLIC_SUPABASE_ANON_KEY
+EXPO_PUBLIC_SENTRY_DSN
 ```
 
 Edge functions require `OPENAI_API_KEY` in Supabase secrets.
+
+### OTA Updates
+```bash
+eas update --channel development --message "message"  # Dev builds
+eas update --channel preview --message "message"      # TestFlight
+eas update --channel production --message "message"   # App Store
+```
 
 ## Commit Guidelines
 - Keep commit messages simple (one sentence)
