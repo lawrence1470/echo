@@ -19,6 +19,7 @@ import Animated, {
   FadeOut,
 } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
+import { Ionicons } from '@expo/vector-icons';
 import { Brand, Typography, Spacing, BorderRadius, Colors } from '@/constants/theme';
 import { supabase } from '@/lib/supabase';
 import { Sentry } from '@/lib/sentry';
@@ -33,7 +34,7 @@ import { makeMutable } from 'react-native-reanimated';
 
 const { height: SCREEN_HEIGHT } = Dimensions.get('window');
 
-const ITEM_HEIGHT = 120;
+const ITEM_HEIGHT = 110;
 const ITEM_MARGIN = 8;
 const ITEM_TOTAL = ITEM_HEIGHT + ITEM_MARGIN * 2;
 const SLOT_POSITION = SCREEN_HEIGHT * 0.12; // Center "slot" position
@@ -110,6 +111,39 @@ function YearIndicator({ year }: YearIndicatorProps) {
   );
 }
 
+// Helper to format relative time like "2H AGO", "1D", "JAN 5"
+function formatRelativeTime(dateString: string | null): string {
+  if (!dateString) return '';
+
+  const date = new Date(dateString);
+  const now = new Date();
+  const diffMs = now.getTime() - date.getTime();
+  const diffMins = Math.floor(diffMs / 60000);
+  const diffHours = Math.floor(diffMs / 3600000);
+  const diffDays = Math.floor(diffMs / 86400000);
+
+  if (diffMins < 60) {
+    return `${diffMins}M AGO`;
+  } else if (diffHours < 24) {
+    return `${diffHours}H AGO`;
+  } else if (diffDays < 7) {
+    return `${diffDays}D AGO`;
+  } else {
+    return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }).toUpperCase();
+  }
+}
+
+// Helper to format time of day
+function formatTimeOfDay(dateString: string | null): string {
+  if (!dateString) return '';
+  const date = new Date(dateString);
+  return date.toLocaleTimeString('en-US', {
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true
+  });
+}
+
 function EntryCard({ entry, index, scrollY, onPress }: EntryCardProps) {
   const pressed = useSharedValue(1);
 
@@ -131,43 +165,14 @@ function EntryCard({ entry, index, scrollY, onPress }: EntryCardProps) {
       Extrapolation.CLAMP
     );
 
-    const borderWidth = interpolate(
-      distance,
-      ANIMATION.border.input,
-      ANIMATION.border.output,
-      Extrapolation.CLAMP
-    );
-
-    // Border color: dark when centered, light when away
-    const borderColorOpacity = interpolate(
-      distance,
-      [0, ITEM_TOTAL * 0.5],
-      [1, 0.15],
-      Extrapolation.CLAMP
-    );
-
     return {
       transform: [{ scale: scale * pressed.value }],
       opacity,
-      borderWidth,
-      borderColor: `rgba(38, 38, 38, ${borderColorOpacity})`,
     };
   });
 
-  const formattedDate = entry.created_at
-    ? new Date(entry.created_at).toLocaleDateString('en-US', {
-        weekday: 'short',
-        month: 'short',
-        day: 'numeric',
-      })
-    : 'No date';
-
   // Use title if available, otherwise fallback to transcription preview
   const title = entry.title || 'Untitled Entry';
-  const transcription = entry.transcription || '';
-  const preview = transcription.length > 80
-    ? `${transcription.substring(0, 80)}...`
-    : transcription;
 
   // Check if this card is the active/centered one
   const isActive = useCallback(() => {
@@ -190,10 +195,16 @@ function EntryCard({ entry, index, scrollY, onPress }: EntryCardProps) {
     onPress();
   }, [isActive, onPress]);
 
-  // Format sentiment for display
-  const sentimentDisplay = entry.sentiment_label
-    ? entry.sentiment_label.charAt(0).toUpperCase() + entry.sentiment_label.slice(1)
-    : null;
+  // Format data for display
+  const relativeTime = formatRelativeTime(entry.created_at);
+  const timeOfDay = formatTimeOfDay(entry.created_at);
+  const sentimentLabel = entry.sentiment_label || 'neutral';
+  const sentimentDisplay = sentimentLabel.charAt(0).toUpperCase() + sentimentLabel.slice(1);
+
+  // Get word count from transcription
+  const wordCount = entry.transcription
+    ? entry.transcription.split(/\s+/).filter(Boolean).length
+    : 0;
 
   return (
     <AnimatedPressable
@@ -202,14 +213,29 @@ function EntryCard({ entry, index, scrollY, onPress }: EntryCardProps) {
       onPress={handlePress}
       style={[styles.card, animatedStyle]}
     >
-      <View style={styles.cardContent}>
-        <Text style={styles.cardTitle} numberOfLines={1}>{title}</Text>
-        <Text style={styles.preview} numberOfLines={2}>"{preview}"</Text>
+      {/* Top row: date + sentiment */}
+      <View style={styles.topRow}>
+        <Text style={styles.dateText}>{relativeTime}</Text>
+        <View style={styles.sentimentBadge}>
+          <View style={styles.sentimentDot} />
+          <Text style={styles.sentimentLabel}>{sentimentDisplay}</Text>
+        </View>
       </View>
-      <View style={styles.cardFooter}>
-        <Text style={styles.date}>{formattedDate}</Text>
-        {sentimentDisplay && (
-          <Text style={styles.sentiment}>{sentimentDisplay}</Text>
+
+      {/* Title */}
+      <Text style={styles.cardTitle} numberOfLines={2}>{title}</Text>
+
+      {/* Meta info row */}
+      <View style={styles.metaRow}>
+        <Ionicons name="time-outline" size={13} color={Brand.textMuted} />
+        <Text style={styles.metaText}>{timeOfDay}</Text>
+        <Text style={styles.metaDot}>·</Text>
+        <Text style={styles.metaAccent}>{wordCount} words</Text>
+        {entry.category && (
+          <>
+            <Text style={styles.metaDot}>·</Text>
+            <Text style={styles.metaText}>{entry.category}</Text>
+          </>
         )}
       </View>
     </AnimatedPressable>
@@ -541,42 +567,65 @@ const styles = StyleSheet.create({
     height: ITEM_HEIGHT,
     backgroundColor: Brand.card,
     borderRadius: BorderRadius.lg,
-    padding: Spacing.md,
+    paddingVertical: Spacing.sm + 2,
+    paddingHorizontal: Spacing.md,
+    justifyContent: 'center',
+    gap: 6,
+  },
+  topRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'space-between',
   },
-  cardContent: {
-    flex: 1,
+  dateText: {
+    fontFamily: Typography.family.medium,
+    fontSize: Typography.size.xs,
+    color: Brand.textMuted,
+    letterSpacing: 0.3,
+  },
+  sentimentBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  sentimentDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: Brand.accent,
+    marginRight: 5,
+  },
+  sentimentLabel: {
+    fontFamily: Typography.family.regular,
+    fontSize: Typography.size.xs,
+    color: Brand.textMuted,
   },
   cardTitle: {
     fontFamily: Typography.family.semibold,
     fontSize: Typography.size.base,
     color: Brand.text,
-    marginBottom: Spacing.xs,
+    lineHeight: 22,
   },
-  preview: {
+  metaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+  },
+  metaText: {
     fontFamily: Typography.family.regular,
     fontSize: Typography.size.sm,
     color: Brand.textMuted,
-    lineHeight: 18,
-    fontStyle: 'italic',
+    marginLeft: 4,
   },
-  cardFooter: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginTop: Spacing.sm,
-  },
-  date: {
-    fontFamily: Typography.family.medium,
+  metaDot: {
+    fontFamily: Typography.family.regular,
     fontSize: Typography.size.sm,
     color: Brand.textMuted,
+    marginHorizontal: 6,
   },
-  sentiment: {
-    fontFamily: Typography.family.medium,
-    fontSize: Typography.size.xs,
-    color: Brand.textMuted,
-    textTransform: 'lowercase',
-    opacity: 0.7,
+  metaAccent: {
+    fontFamily: Typography.family.regular,
+    fontSize: Typography.size.sm,
+    color: Brand.accent,
   },
   centered: {
     flex: 1,
