@@ -27,6 +27,7 @@ export default function StaticLiveWaveform({
   const [barValues, setBarValues] = useState<number[]>([]);
   const animationRef = useRef<number>(0);
   const startTimeRef = useRef<number>(0);
+  const lastRenderRef = useRef<number>(0);
 
   // Calculate bar count based on width if not provided
   const calculatedBarCount = useMemo(() => {
@@ -40,9 +41,19 @@ export default function StaticLiveWaveform({
 
   useEffect(() => {
     startTimeRef.current = Date.now();
+    lastRenderRef.current = Date.now();
 
     const animate = () => {
-      const time = (Date.now() - startTimeRef.current) / 1000;
+      const now = Date.now();
+
+      // Reset start time if large gap detected (app resume)
+      // Using 100ms threshold for animation-critical smoothness
+      if (now - lastRenderRef.current > 100) {
+        startTimeRef.current = now;
+      }
+      lastRenderRef.current = now;
+
+      const time = (now - startTimeRef.current) / 1000;
       const halfCount = Math.floor(calculatedBarCount / 2);
       const values: number[] = [];
 

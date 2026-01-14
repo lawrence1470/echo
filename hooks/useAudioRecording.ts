@@ -32,22 +32,34 @@ interface FormDataFile {
   name: string;
 }
 
-type RecordingState = 'idle' | 'recording' | 'transcribing';
+type RecordingState = 'idle' | 'recording' | 'transcribing' | 'thinking';
 
 interface AudioRecordingConfig {
   onTranscriptionComplete?: (text: string) => void;
+  onFollowUpReceived?: (question: string) => void;
+  onStageChange?: (stage: RecordingState) => void;
   onError?: (error: Error) => void;
   onAudioLevel?: (level: number) => void;
+}
+
+interface StopRecordingOptions {
+  /** Whether to generate a follow-up question */
+  generateFollowUp?: boolean;
+  /** Current session progress (0-1) */
+  sessionProgress?: number;
+  /** Previous transcriptions for context */
+  previousTranscriptions?: string[];
 }
 
 interface AudioRecordingResult {
   state: RecordingState;
   isRecording: boolean;
   isTranscribing: boolean;
+  isThinking: boolean;
   durationMillis: number;
   audioLevel: number;
   startRecording: () => Promise<void>;
-  stopRecording: () => Promise<string | null>;
+  stopRecording: (options?: StopRecordingOptions) => Promise<{ transcription: string | null; followUp: string | null }>;
   cancelRecording: () => Promise<void>;
 }
 
@@ -57,6 +69,12 @@ export function useAudioRecording(config: AudioRecordingConfig = {}): AudioRecor
   const [audioLevel, setAudioLevel] = useState(0);
 
   const audioRecorder = useAudioRecorder(RECORDING_OPTIONS_WITH_METERING);
+
+  // Helper to update state and notify callback
+  const updateState = useCallback((newState: RecordingState) => {
+    setState(newState);
+    configRef.current.onStageChange?.(newState);
+  }, []);
   // Poll recorder state every 50ms for responsive audio visualization
   const recorderState = useAudioRecorderState(audioRecorder, 50);
 
@@ -140,7 +158,7 @@ export function useAudioRecording(config: AudioRecordingConfig = {}): AudioRecor
       await audioRecorder.prepareToRecordAsync();
       audioRecorder.record();
 
-      setState('recording');
+      updateState('recording');
       setDurationMillis(0);
 
       // Start duration timer
@@ -163,8 +181,12 @@ export function useAudioRecording(config: AudioRecordingConfig = {}): AudioRecor
     }
   }, [configureAudio, audioRecorder]);
 
-  // Stop recording and transcribe
-  const stopRecording = useCallback(async (): Promise<string | null> => {
+  // Stop recording and transcribe (optionally generate follow-up)
+  const stopRecording = useCallback(async (
+    options: StopRecordingOptions = {}
+  ): Promise<{ transcription: string | null; followUp: string | null }> => {
+    const { generateFollowUp = false, sessionProgress = 0, previousTranscriptions = [] } = options;
+
     try {
       console.log('[AudioRecording] Stopping recording...');
 
@@ -186,12 +208,12 @@ export function useAudioRecording(config: AudioRecordingConfig = {}): AudioRecor
       console.log('[AudioRecording] Recording saved to:', uri);
 
       if (!uri) {
-        setState('idle');
-        return null;
+        updateState('idle');
+        return { transcription: null, followUp: null };
       }
 
       // Update state to transcribing
-      setState('transcribing');
+      updateState('transcribing');
 
       // Get auth session
       const { data: { session } } = await supabase.auth.getSession();
@@ -217,8 +239,8 @@ export function useAudioRecording(config: AudioRecordingConfig = {}): AudioRecor
         data: { durationMillis },
       });
 
-      // Send to edge function for transcription
-      const response = await fetch(`${SUPABASE_URL}/functions/v1/transcribe-audio`, {
+      // REQUEST 1: Transcribe audio
+      const transcribeResponse = await fetch(`${SUPABASE_URL}/functions/v1/transcribe-audio`, {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${session.access_token}`,
@@ -226,30 +248,77 @@ export function useAudioRecording(config: AudioRecordingConfig = {}): AudioRecor
         body: formData,
       });
 
-      const data = await response.json();
-      console.log('[AudioRecording] Transcription response:', data);
+      const transcribeData = await transcribeResponse.json();
+      console.log('[AudioRecording] Transcription response:', transcribeData);
 
-      if (!data.success) {
-        throw new Error(data.error || 'Transcription failed');
+      if (!transcribeData.success) {
+        throw new Error(transcribeData.error || 'Transcription failed');
       }
 
-      const transcription = data.transcription || '';
+      const transcription = transcribeData.transcription || '';
       console.log('[AudioRecording] Transcription:', transcription.substring(0, 100));
 
-      setState('idle');
+      // Notify transcription complete
       configRef.current.onTranscriptionComplete?.(transcription);
-      return transcription;
+
+      // REQUEST 2: Generate follow-up question (if requested and transcription is substantial)
+      let followUp: string | null = null;
+
+      if (generateFollowUp && transcription.trim().length >= 10 && sessionProgress < 1) {
+        console.log('[AudioRecording] Generating follow-up question...');
+        updateState('thinking');
+
+        Sentry.addBreadcrumb({
+          category: 'audio',
+          message: 'Generating follow-up question',
+          level: 'info',
+          data: { sessionProgress, transcriptionLength: transcription.length },
+        });
+
+        try {
+          const followUpResponse = await fetch(`${SUPABASE_URL}/functions/v1/generate-followup`, {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${session.access_token}`,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+              transcription,
+              previousTranscriptions,
+              sessionProgress,
+            }),
+          });
+
+          const followUpData = await followUpResponse.json();
+          console.log('[AudioRecording] Follow-up response:', followUpData);
+
+          if (followUpData.success && followUpData.followUpQuestion) {
+            followUp = followUpData.followUpQuestion;
+            configRef.current.onFollowUpReceived?.(followUpData.followUpQuestion);
+          }
+        } catch (followUpError) {
+          // Log but don't fail the whole operation if follow-up fails
+          console.warn('[AudioRecording] Follow-up generation failed:', followUpError);
+          Sentry.captureException(followUpError, {
+            tags: { feature: 'audio_recording', action: 'generate_followup' },
+            level: 'warning',
+          });
+        }
+      }
+
+      updateState('idle');
+      return { transcription, followUp };
     } catch (error) {
       console.error('[AudioRecording] Error:', error);
       Sentry.captureException(error, {
         tags: { feature: 'audio_recording', action: 'stop_transcribe' },
         extra: { durationMillis },
       });
-      setState('idle');
+      updateState('idle');
       configRef.current.onError?.(error as Error);
-      return null;
+      return { transcription: null, followUp: null };
     }
-  }, [audioRecorder, durationMillis]);
+  }, [audioRecorder, durationMillis, updateState]);
 
   // Cancel recording without transcribing
   const cancelRecording = useCallback(async () => {
@@ -271,16 +340,16 @@ export function useAudioRecording(config: AudioRecordingConfig = {}): AudioRecor
         await audioRecorder.stop();
       }
 
-      setState('idle');
+      updateState('idle');
     } catch (error) {
       console.error('[AudioRecording] Cancel error:', error);
       Sentry.captureException(error, {
         tags: { feature: 'audio_recording', action: 'cancel' },
         level: 'warning',
       });
-      setState('idle');
+      updateState('idle');
     }
-  }, [audioRecorder, recorderState.isRecording]);
+  }, [audioRecorder, recorderState.isRecording, updateState]);
 
   // Cleanup on unmount
   useEffect(() => {
@@ -295,6 +364,7 @@ export function useAudioRecording(config: AudioRecordingConfig = {}): AudioRecor
     state,
     isRecording: state === 'recording',
     isTranscribing: state === 'transcribing',
+    isThinking: state === 'thinking',
     durationMillis,
     audioLevel,
     startRecording,

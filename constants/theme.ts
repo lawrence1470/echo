@@ -83,6 +83,11 @@ export const Typography = {
     semibold: 'Exo2_600SemiBold',
     bold: 'Exo2_700Bold',
   },
+  // Font family - monospace (terminal/code aesthetic)
+  mono: {
+    regular: 'SpaceMono_400Regular',
+    bold: 'SpaceMono_700Bold',
+  },
 
   // Font sizes
   size: {

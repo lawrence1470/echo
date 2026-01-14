@@ -13,6 +13,10 @@ import {
   Exo2_600SemiBold,
   Exo2_700Bold,
 } from '@expo-google-fonts/exo-2';
+import {
+  SpaceMono_400Regular,
+  SpaceMono_700Bold,
+} from '@expo-google-fonts/space-mono';
 import { useEffect, useState } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
@@ -170,6 +174,8 @@ function RootLayout() {
     Exo2_500Medium,
     Exo2_600SemiBold,
     Exo2_700Bold,
+    SpaceMono_400Regular,
+    SpaceMono_700Bold,
   });
   const [appReady, setAppReady] = useState(false);
   const [isFirstTimeUser, setIsFirstTimeUser] = useState<boolean | null>(null);

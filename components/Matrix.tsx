@@ -160,8 +160,13 @@ function useAnimation(
     const frameInterval = 1000 / options.fps;
 
     const animate = (currentTime: number) => {
-      if (lastTimeRef.current === 0) {
+      // Reset if first frame OR returning from background (gap > 100ms)
+      // Using 100ms threshold - tighter than 500ms for smoother experience
+      if (lastTimeRef.current === 0 || currentTime - lastTimeRef.current > 100) {
         lastTimeRef.current = currentTime;
+        accumulatorRef.current = 0;
+        frameIdRef.current = requestAnimationFrame(animate);
+        return; // Skip this frame, start fresh next frame
       }
 
       const deltaTime = currentTime - lastTimeRef.current;

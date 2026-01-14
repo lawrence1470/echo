@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { View, ViewStyle } from 'react-native';
 import Svg, { Text as SvgText } from 'react-native-svg';
-import { Colors } from '@/constants/theme';
+import { Colors, Typography } from '@/constants/theme';
 
 interface EncryptionAnimationProps {
   size?: number;
@@ -46,6 +46,12 @@ export default function EncryptionAnimation({
 
   useEffect(() => {
     const animate = (currentTime: number) => {
+      // Reset reference on large gaps (app resume)
+      // Using 500ms threshold - less critical than visual animations
+      if (lastUpdateRef.current !== 0 && currentTime - lastUpdateRef.current > 500) {
+        lastUpdateRef.current = currentTime;
+      }
+
       // Update 2-4 random characters every ~120ms
       if (currentTime - lastUpdateRef.current > 120) {
         lastUpdateRef.current = currentTime;
@@ -104,7 +110,7 @@ export default function EncryptionAnimation({
               x={x}
               y={y}
               fontSize={fontSize}
-              fontFamily="Courier"
+              fontFamily={Typography.mono.bold}
               fontWeight="bold"
               fill={color}
               opacity={charState.opacity}

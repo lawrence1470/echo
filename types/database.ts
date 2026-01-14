@@ -408,6 +408,36 @@ export type Database = {
           },
         ]
       }
+      user_goals: {
+        Row: {
+          created_at: string | null
+          entries_per_week: number
+          goal_key: string
+          id: string
+          minutes_per_session: number
+          updated_at: string | null
+          user_id: string
+        }
+        Insert: {
+          created_at?: string | null
+          entries_per_week: number
+          goal_key: string
+          id?: string
+          minutes_per_session: number
+          updated_at?: string | null
+          user_id: string
+        }
+        Update: {
+          created_at?: string | null
+          entries_per_week?: number
+          goal_key?: string
+          id?: string
+          minutes_per_session?: number
+          updated_at?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
       user_insights: {
         Row: {
           dominant_emotions: string[] | null
@@ -619,6 +649,7 @@ export type EntryPersonalityAnalysisRow = Tables<'entry_personality_analysis'>
 export type PersonalityPortraitRow = Tables<'personality_portraits'>
 export type TopicCoverageRow = Tables<'topic_coverage'>
 export type TranscriptionUsage = Tables<'transcription_usage'>
+export type UserGoal = Tables<'user_goals'>
 
 // ============================================================================
 // API Response Types
@@ -901,3 +932,37 @@ export function getConfidenceLabel(confidence: number): string {
     default: return 'Unknown'
   }
 }
+
+// ============================================================================
+// Journaling Goal Types
+// ============================================================================
+
+export type GoalKey = 'quick' | 'focused' | 'deep';
+
+export interface JournalingGoal {
+  key: GoalKey;
+  name: string;
+  minutesPerSession: number;
+  tagline: string;
+}
+
+export const JOURNALING_GOALS: Record<GoalKey, JournalingGoal> = {
+  quick: {
+    key: 'quick',
+    name: 'Quick',
+    minutesPerSession: 5,
+    tagline: 'Capture thoughts on the go',
+  },
+  focused: {
+    key: 'focused',
+    name: 'Focused',
+    minutesPerSession: 10,
+    tagline: 'Balanced sessions for clarity',
+  },
+  deep: {
+    key: 'deep',
+    name: 'Deep',
+    minutesPerSession: 15,
+    tagline: 'Extended exploration of thoughts',
+  },
+};

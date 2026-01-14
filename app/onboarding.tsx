@@ -1,15 +1,16 @@
 import { useCallback, useState, useEffect } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, Modal, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import Animated, { SlideInRight, SlideOutLeft, FadeOut } from 'react-native-reanimated';
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons, Feather } from '@expo/vector-icons';
 
 import Orb from '@/components/Orb';
 import StaticLiveWaveform from '@/components/StaticLiveWaveform';
 import EncryptionAnimation from '@/components/EncryptionAnimation';
 import { Matrix, pulse } from '@/components/Matrix';
 import { AnimatedButton } from '@/components/AnimatedButton';
+import { GoalSelector } from '@/components/GoalSelector';
 import { useOnboardingStatus } from '@/contexts/OnboardingContext';
 import { Brand, Typography, Spacing, Colors } from '@/constants/theme';
 
@@ -20,6 +21,7 @@ interface OnboardingStep {
   showOrb?: boolean;
   showWaveform?: boolean;
   showEncryption?: boolean;
+  showGoalSelection?: boolean;
 }
 
 const ONBOARDING_STEPS: OnboardingStep[] = [
@@ -44,14 +46,26 @@ const ONBOARDING_STEPS: OnboardingStep[] = [
       'Your conversations are encrypted and secure. This is your safe space to express yourself freely.',
     showEncryption: true,
   },
+  {
+    title: 'Set your journaling goal',
+    description:
+      'Choose a pace that fits your life. You can always change this later.',
+    showGoalSelection: true,
+  },
 ];
 
 export default function OnboardingScreen() {
   const router = useRouter();
-  const { markOnboardingComplete } = useOnboardingStatus();
+  const {
+    markOnboardingComplete,
+    selectedGoal,
+    setSelectedGoal,
+    saveGoalToSupabase,
+  } = useOnboardingStatus();
   const [currentStep, setCurrentStep] = useState(0);
   const [hasInitialized, setHasInitialized] = useState(false);
   const [isExiting, setIsExiting] = useState(false);
+  const [showResearchModal, setShowResearchModal] = useState(false);
 
   // Skip entering animation on initial mount to avoid conflict with screen fade transition
   useEffect(() => {
@@ -62,6 +76,7 @@ export default function OnboardingScreen() {
   const isFirstStep = currentStep === 0;
   const isLastStep = currentStep === ONBOARDING_STEPS.length - 1;
   const isWelcomeStep = currentStep === 0;
+  const isGoalStep = ONBOARDING_STEPS[currentStep]?.showGoalSelection ?? false;
   const step = ONBOARDING_STEPS[currentStep];
 
   const handleBack = useCallback(() => {
@@ -71,12 +86,16 @@ export default function OnboardingScreen() {
   }, [isFirstStep]);
 
   const handleNext = useCallback(async () => {
+    if (isGoalStep) {
+      // Save goal to Supabase before proceeding
+      await saveGoalToSupabase();
+    }
     if (isLastStep) {
       // Brief delay to show loading state on final step
       await new Promise((resolve) => setTimeout(resolve, 200));
       await markOnboardingComplete();
     }
-  }, [isLastStep, markOnboardingComplete]);
+  }, [isLastStep, isGoalStep, markOnboardingComplete, saveGoalToSupabase]);
 
   const handleSuccess = useCallback(() => {
     if (isLastStep) {
@@ -123,7 +142,7 @@ export default function OnboardingScreen() {
         </View>
 
         {/* Content Area */}
-        <View style={styles.contentArea}>
+        <View style={[styles.contentArea, isGoalStep && styles.contentAreaGoal]}>
           <Animated.View
             key={currentStep}
             entering={hasInitialized ? SlideInRight.duration(300) : undefined}
@@ -131,81 +150,168 @@ export default function OnboardingScreen() {
             style={styles.stepContent}
           >
             {/* Visual Element - all elements normalized to 140px height */}
-            <View style={styles.visualContainer}>
-              {isWelcomeStep ? (
-                <View style={styles.visualElement}>
-                  <Matrix
-                    rows={7}
-                    cols={7}
-                    frames={pulse}
-                    fps={6}
-                    loop
-                    autoplay
-                    size={12}
-                    gap={8}
-                    enableHaptics
-                    palette={{
-                      on: Colors.gray[800],
-                      off: Colors.gray[200],
-                    }}
-                  />
-                </View>
-              ) : step.showWaveform ? (
-                <View style={styles.visualElement}>
-                  <StaticLiveWaveform
-                    width={240}
-                    height={140}
-                    barWidth={4}
-                    barGap={3}
-                    barRadius={2}
-                    barColor={Colors.gray[800]}
-                  />
-                </View>
-              ) : step.showOrb ? (
-                <View style={styles.visualElement}>
-                  <Orb
-                    size={140}
-                    isRecording={false}
-                  />
-                </View>
-              ) : step.showEncryption ? (
-                <View style={styles.visualElement}>
-                  <EncryptionAnimation
-                    size={140}
-                    color={Colors.gray[800]}
-                  />
-                </View>
-              ) : step.icon ? (
-                <View style={[styles.iconContainer, styles.visualElement]}>
-                  <Ionicons name={step.icon} size={64} color={Colors.gray[800]} />
-                </View>
-              ) : null}
-            </View>
+            {!step.showGoalSelection && (
+              <View style={styles.visualContainer}>
+                {isWelcomeStep ? (
+                  <View style={styles.visualElement}>
+                    <Matrix
+                      rows={7}
+                      cols={7}
+                      frames={pulse}
+                      fps={6}
+                      loop
+                      autoplay
+                      size={12}
+                      gap={8}
+                      enableHaptics
+                      palette={{
+                        on: Colors.gray[800],
+                        off: Colors.gray[200],
+                      }}
+                    />
+                  </View>
+                ) : step.showWaveform ? (
+                  <View style={styles.visualElement}>
+                    <StaticLiveWaveform
+                      width={240}
+                      height={140}
+                      barWidth={4}
+                      barGap={3}
+                      barRadius={2}
+                      barColor={Colors.gray[800]}
+                    />
+                  </View>
+                ) : step.showOrb ? (
+                  <View style={styles.visualElement}>
+                    <Orb
+                      size={140}
+                      isRecording={false}
+                    />
+                  </View>
+                ) : step.showEncryption ? (
+                  <View style={styles.visualElement}>
+                    <EncryptionAnimation
+                      size={140}
+                      color={Colors.gray[800]}
+                    />
+                  </View>
+                ) : step.icon ? (
+                  <View style={[styles.iconContainer, styles.visualElement]}>
+                    <Ionicons name={step.icon} size={64} color={Colors.gray[800]} />
+                  </View>
+                ) : null}
+              </View>
+            )}
 
             {/* Text Content */}
-            <View style={styles.textContainer}>
+            <View style={[styles.textContainer, step.showGoalSelection && styles.textContainerGoal]}>
               <Text style={styles.title}>{step.title}</Text>
               {step.description && (
                 <Text style={styles.description}>{step.description}</Text>
               )}
+              {step.showGoalSelection && (
+                <TouchableOpacity
+                  style={styles.infoButton}
+                  onPress={() => setShowResearchModal(true)}
+                >
+                  <Feather name="info" size={14} color={Colors.gray[500]} />
+                  <Text style={styles.infoButtonText}>Why these times?</Text>
+                </TouchableOpacity>
+              )}
             </View>
+
+            {/* Goal Selection */}
+            {step.showGoalSelection && (
+              <GoalSelector
+                selectedGoal={selectedGoal}
+                onSelectGoal={setSelectedGoal}
+              />
+            )}
           </Animated.View>
         </View>
 
         {/* Bottom Navigation */}
         <View style={styles.bottomNav}>
           <AnimatedButton
-            idleText={isLastStep ? 'Get Started' : isWelcomeStep ? 'Continue' : 'Next'}
-            loadingText={isLastStep ? 'Starting' : 'Loading'}
+            idleText={isLastStep ? 'Get Started' : isGoalStep ? 'Set Goal' : isWelcomeStep ? 'Continue' : 'Next'}
+            loadingText={isLastStep ? 'Starting' : isGoalStep ? 'Saving' : 'Loading'}
             successText={isLastStep ? "Let's go" : 'Done'}
             icon={isLastStep ? 'check' : 'arrow-right'}
             onPress={handleNext}
             onSuccess={handleSuccess}
-            instant={!isLastStep}
+            instant={!isLastStep && !isGoalStep}
+            disabled={isGoalStep && !selectedGoal}
           />
         </View>
         </View>
       </SafeAreaView>
+
+      {/* Research Modal */}
+      <Modal
+        visible={showResearchModal}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={() => setShowResearchModal(false)}
+      >
+        <SafeAreaView style={styles.modalContainer}>
+          {/* Modal Header */}
+          <View style={styles.modalHeader}>
+            <Text style={styles.modalTitle}>The Science Behind Your Goals</Text>
+            <TouchableOpacity
+              style={styles.modalCloseButton}
+              onPress={() => setShowResearchModal(false)}
+            >
+              <Feather name="x" size={24} color={Colors.gray[800]} />
+            </TouchableOpacity>
+          </View>
+
+          {/* Modal Content */}
+          <ScrollView style={styles.modalContent} showsVerticalScrollIndicator={false}>
+            {/* 5 Minutes */}
+            <View style={styles.researchItem}>
+              <View style={styles.researchHeader}>
+                <Text style={styles.researchTime}>5 min</Text>
+                <Text style={styles.researchLabel}>Quick</Text>
+              </View>
+              <Text style={styles.researchText}>
+                One study found 5-minute sessions produced greater improvements than 20-minute sessions for beginners—shorter is easier to maintain and builds lasting habits.
+              </Text>
+            </View>
+
+            {/* 10 Minutes */}
+            <View style={styles.researchItem}>
+              <View style={styles.researchHeader}>
+                <Text style={styles.researchTime}>10 min</Text>
+                <Text style={styles.researchLabel}>Focused</Text>
+              </View>
+              <Text style={styles.researchText}>
+                Harvard Health found 10 minutes daily for one month produced 20% fewer depression symptoms. Studies show no significant difference between 10 and 20 minute sessions.
+              </Text>
+            </View>
+
+            {/* 15 Minutes */}
+            <View style={styles.researchItem}>
+              <View style={styles.researchHeader}>
+                <Text style={styles.researchTime}>15 min</Text>
+                <Text style={styles.researchLabel}>Deep</Text>
+              </View>
+              <Text style={styles.researchText}>
+                The Pennebaker expressive writing protocol (15-20 min) has been validated across 146+ studies with the strongest effect sizes for emotional processing.
+              </Text>
+            </View>
+          </ScrollView>
+
+          {/* Dismiss Button */}
+          <View style={styles.modalFooter}>
+            <TouchableOpacity
+              style={styles.modalDismissButton}
+              onPress={() => setShowResearchModal(false)}
+            >
+              <Text style={styles.modalDismissText}>Got it</Text>
+            </TouchableOpacity>
+          </View>
+        </SafeAreaView>
+      </Modal>
     </Animated.View>
   );
 }
@@ -236,7 +342,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'center',
     gap: Spacing.sm,
-    paddingTop: Spacing.lg,
+    paddingTop: Spacing.sm,
   },
   stepDot: {
     width: 8,
@@ -255,8 +361,13 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
   },
+  contentAreaGoal: {
+    justifyContent: 'flex-start',
+    paddingTop: Spacing.md,
+  },
   stepContent: {
     alignItems: 'center',
+    width: '100%',
   },
   visualContainer: {
     height: 140,
@@ -280,6 +391,9 @@ const styles = StyleSheet.create({
   textContainer: {
     paddingHorizontal: Spacing.md,
   },
+  textContainerGoal: {
+    marginBottom: Spacing.lg,
+  },
   title: {
     fontFamily: Typography.header.bold,
     fontSize: Typography.size['2xl'],
@@ -295,8 +409,96 @@ const styles = StyleSheet.create({
     lineHeight: 24,
   },
   bottomNav: {
-    paddingBottom: Spacing.xl,
-    paddingTop: Spacing.lg,
+    paddingBottom: Spacing.lg,
+    paddingTop: Spacing.md,
     alignItems: 'center',
+  },
+
+  // Info Button
+  infoButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    marginTop: Spacing.md,
+    paddingVertical: Spacing.xs,
+  },
+  infoButtonText: {
+    fontFamily: Typography.family.medium,
+    fontSize: Typography.size.sm,
+    color: Colors.gray[500],
+  },
+
+  // Modal Styles
+  modalContainer: {
+    flex: 1,
+    backgroundColor: Brand.background,
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: Spacing.lg,
+    paddingTop: Spacing.md,
+    paddingBottom: Spacing.md,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.gray[100],
+  },
+  modalTitle: {
+    fontFamily: Typography.header.bold,
+    fontSize: Typography.size.lg,
+    color: Brand.text,
+    flex: 1,
+  },
+  modalCloseButton: {
+    padding: Spacing.xs,
+    marginRight: -Spacing.xs,
+  },
+  modalContent: {
+    flex: 1,
+    paddingHorizontal: Spacing.lg,
+    paddingTop: Spacing.lg,
+  },
+  researchItem: {
+    marginBottom: Spacing.xl,
+  },
+  researchHeader: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: Spacing.sm,
+    marginBottom: Spacing.sm,
+  },
+  researchTime: {
+    fontFamily: Typography.mono.bold,
+    fontSize: Typography.size.xl,
+    color: Brand.text,
+  },
+  researchLabel: {
+    fontFamily: Typography.family.semibold,
+    fontSize: Typography.size.base,
+    color: Colors.gray[500],
+  },
+  researchText: {
+    fontFamily: Typography.family.regular,
+    fontSize: Typography.size.base,
+    color: Colors.gray[400],
+    lineHeight: 24,
+  },
+  modalFooter: {
+    paddingHorizontal: Spacing.lg,
+    paddingVertical: Spacing.lg,
+    borderTopWidth: 1,
+    borderTopColor: Colors.gray[100],
+  },
+  modalDismissButton: {
+    backgroundColor: Colors.gray[100],
+    paddingVertical: Spacing.md,
+    borderRadius: 16,
+    alignItems: 'center',
+  },
+  modalDismissText: {
+    fontFamily: Typography.family.semibold,
+    fontSize: Typography.size.base,
+    color: Brand.text,
   },
 });

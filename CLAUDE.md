@@ -90,6 +90,7 @@ Key tables (see `types/database.ts` for full types):
 Dark theme defined in `constants/theme.ts`:
 - **Header Font**: Exo 2 (Medium, Semibold, Bold) - sci-fi aesthetic for titles
 - **Body Font**: Space Grotesk (Regular, Medium, Semibold, Bold) - readable body text
+- **Mono Font**: Space Mono (Regular, Bold) - terminal/code aesthetic
 - **Background**: Black (`#000000`)
 - **Cards**: Gray 50 (`#171717`)
 - **Text**: Gray 800 (`#E5E5E5`)
@@ -101,6 +102,9 @@ fontFamily: Typography.header.bold
 
 // Body (Space Grotesk) - for descriptions, labels, content
 fontFamily: Typography.family.regular
+
+// Mono (Space Mono) - for code, terminal, encrypted text
+fontFamily: Typography.mono.regular
 ```
 
 Exports: `Colors`, `Brand`, `Typography`, `Spacing`, `BorderRadius`, `Shadows`

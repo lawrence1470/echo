@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
@@ -16,6 +16,10 @@ import { Feather } from '@expo/vector-icons';
 import { Brand, Typography, Spacing, Colors, BorderRadius, Shadows } from '@/constants/theme';
 import { useAuth } from '@/contexts/AuthContext';
 import { useOnboardingStatus } from '@/contexts/OnboardingContext';
+import { GoalSelector } from '@/components/GoalSelector';
+import { useUserGoal } from '@/hooks/useUserGoal';
+import { GoalKey, JOURNALING_GOALS } from '@/types/database';
+import { supabase } from '@/lib/supabase';
 
 // ============================================================================
 // SECTION HEADER
@@ -288,10 +292,52 @@ export default function SettingsScreen() {
   const router = useRouter();
   const { user, signOut } = useAuth();
   const { resetOnboarding } = useOnboardingStatus();
+  const { goal, refetch: refetchGoal } = useUserGoal();
   const [emailModalVisible, setEmailModalVisible] = useState(false);
   const [isSubscribed] = useState(false); // TODO: Get from subscription state
+  const [selectedGoal, setSelectedGoal] = useState<GoalKey | null>(null);
 
   const userEmail = user?.email || 'Not set';
+
+  // Sync selected goal with fetched goal
+  useEffect(() => {
+    if (goal?.goalKey) {
+      setSelectedGoal(goal.goalKey);
+    }
+  }, [goal?.goalKey]);
+
+  // Update goal in Supabase when user selects a new one
+  const handleGoalChange = useCallback(async (newGoal: GoalKey) => {
+    setSelectedGoal(newGoal);
+
+    try {
+      const { data: { user: authUser } } = await supabase.auth.getUser();
+      if (!authUser) return;
+
+      const goalData = JOURNALING_GOALS[newGoal];
+      const { error } = await supabase
+        .from('user_goals')
+        .upsert({
+          user_id: authUser.id,
+          goal_key: newGoal,
+          entries_per_week: 0, // Deprecated field, kept for DB compatibility
+          minutes_per_session: goalData.minutesPerSession,
+        }, {
+          onConflict: 'user_id',
+        });
+
+      if (error) {
+        console.error('[Settings] Error saving goal:', error);
+        // Revert on error
+        if (goal?.goalKey) setSelectedGoal(goal.goalKey);
+      } else {
+        refetchGoal();
+      }
+    } catch (err) {
+      console.error('[Settings] Error saving goal:', err);
+      if (goal?.goalKey) setSelectedGoal(goal.goalKey);
+    }
+  }, [goal?.goalKey, refetchGoal]);
 
   const handleReviewOnboarding = async () => {
     await resetOnboarding();
@@ -397,6 +443,18 @@ export default function SettingsScreen() {
             label="Email"
             value={userEmail}
             onPress={() => setEmailModalVisible(true)}
+          />
+        </View>
+
+        {/* Journaling Goal Section */}
+        <SectionHeader title="JOURNALING" />
+        <View style={styles.goalSection}>
+          <Text style={styles.goalDescription}>
+            Set your daily session goal. This helps track your progress during recordings.
+          </Text>
+          <GoalSelector
+            selectedGoal={selectedGoal}
+            onSelectGoal={handleGoalChange}
           />
         </View>
 
@@ -534,6 +592,17 @@ const styles = StyleSheet.create({
     borderRadius: BorderRadius.lg,
     marginHorizontal: Spacing.md,
     overflow: 'hidden',
+  },
+
+  // Goal Section
+  goalSection: {
+    marginHorizontal: Spacing.md,
+  },
+  goalDescription: {
+    fontFamily: Typography.family.regular,
+    fontSize: Typography.size.sm,
+    color: Colors.gray[500],
+    marginBottom: Spacing.md,
   },
 
   // Setting Row
