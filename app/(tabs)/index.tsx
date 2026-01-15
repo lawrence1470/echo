@@ -1,5 +1,5 @@
 import { useCallback, useState, useRef, useMemo } from 'react';
-import { View, Text, StyleSheet, Dimensions, Pressable, ScrollView } from 'react-native';
+import { View, Text, StyleSheet, Dimensions, Pressable, ScrollView, TouchableOpacity } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import Animated, {
@@ -78,6 +78,7 @@ interface DiaryEntry {
   created_at: string | null;
   sentiment_score: number | null;
   sentiment_label: string | null;
+  sentiment_emotions: { emotion: string; confidence: number }[] | null;
 }
 
 interface EntryCardProps {
@@ -85,6 +86,84 @@ interface EntryCardProps {
   index: number;
   scrollY: SharedValue<number>;
   onPress: () => void;
+}
+
+type TimeFilter = 'week' | 'month';
+
+interface Period {
+  label: string;
+  start: Date;
+  end: Date;
+}
+
+// ============================================================================
+// DATE HELPERS
+// ============================================================================
+
+function getStartOfWeek(date: Date): Date {
+  const d = new Date(date);
+  const day = d.getDay();
+  const diff = d.getDate() - day + (day === 0 ? -6 : 1); // Monday start
+  d.setDate(diff);
+  d.setHours(0, 0, 0, 0);
+  return d;
+}
+
+function getEndOfWeek(date: Date): Date {
+  const start = getStartOfWeek(date);
+  const end = new Date(start);
+  end.setDate(end.getDate() + 6);
+  end.setHours(23, 59, 59, 999);
+  return end;
+}
+
+function getStartOfMonth(date: Date): Date {
+  return new Date(date.getFullYear(), date.getMonth(), 1, 0, 0, 0, 0);
+}
+
+function getEndOfMonth(date: Date): Date {
+  return new Date(date.getFullYear(), date.getMonth() + 1, 0, 23, 59, 59, 999);
+}
+
+function formatWeekLabel(start: Date, end: Date): string {
+  const startMonth = start.toLocaleDateString('en-US', { month: 'short' }).toUpperCase();
+  const endMonth = end.toLocaleDateString('en-US', { month: 'short' }).toUpperCase();
+
+  if (startMonth === endMonth) {
+    return `${startMonth} ${start.getDate()}-${end.getDate()}`;
+  }
+  return `${startMonth} ${start.getDate()}-${endMonth} ${end.getDate()}`;
+}
+
+function formatMonthLabel(date: Date): string {
+  return date.toLocaleDateString('en-US', { month: 'long' }).toUpperCase();
+}
+
+function generatePeriods(filter: TimeFilter, count: number = 5): Period[] {
+  const periods: Period[] = [];
+  const now = new Date();
+
+  for (let i = 0; i < count; i++) {
+    if (filter === 'week') {
+      const weekStart = getStartOfWeek(now);
+      weekStart.setDate(weekStart.getDate() - i * 7);
+      const weekEnd = getEndOfWeek(weekStart);
+      periods.push({
+        label: formatWeekLabel(weekStart, weekEnd),
+        start: weekStart,
+        end: weekEnd,
+      });
+    } else {
+      const monthDate = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      periods.push({
+        label: formatMonthLabel(monthDate),
+        start: getStartOfMonth(monthDate),
+        end: getEndOfMonth(monthDate),
+      });
+    }
+  }
+
+  return periods;
 }
 
 // ============================================================================
@@ -108,6 +187,76 @@ function YearIndicator({ year }: YearIndicatorProps) {
     >
       {year}
     </Animated.Text>
+  );
+}
+
+interface TimeFilterHeaderProps {
+  filter: TimeFilter;
+  onFilterChange: (filter: TimeFilter) => void;
+  periods: Period[];
+  selectedPeriodIndex: number;
+  onPeriodSelect: (index: number) => void;
+}
+
+function TimeFilterHeader({
+  filter,
+  onFilterChange,
+  periods,
+  selectedPeriodIndex,
+  onPeriodSelect,
+}: TimeFilterHeaderProps) {
+  const periodScrollRef = useRef<ScrollView>(null);
+
+  const toggleFilter = useCallback(() => {
+    onFilterChange(filter === 'week' ? 'month' : 'week');
+  }, [filter, onFilterChange]);
+
+  return (
+    <View style={styles.filterContainer}>
+      {/* Filter toggle */}
+      <TouchableOpacity
+        onPress={toggleFilter}
+        style={styles.filterToggle}
+        activeOpacity={0.7}
+        hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+      >
+        <Text style={styles.filterToggleText}>
+          {filter === 'week' ? 'Weekly' : 'Monthly'}
+        </Text>
+        <Ionicons name="chevron-down" size={14} color={Brand.text} />
+      </TouchableOpacity>
+
+      {/* Period tabs */}
+      <View style={styles.periodsWrapper}>
+        <ScrollView
+          ref={periodScrollRef}
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.periodsContainer}
+        >
+          {periods.map((period, index) => (
+            <TouchableOpacity
+              key={period.label}
+              onPress={() => onPeriodSelect(index)}
+              activeOpacity={0.7}
+              style={[
+                styles.periodTab,
+                selectedPeriodIndex === index && styles.periodTabActive,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.periodTabText,
+                  selectedPeriodIndex === index && styles.periodTabTextActive,
+                ]}
+              >
+                {period.label}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
+      </View>
+    </View>
   );
 }
 
@@ -142,6 +291,27 @@ function formatTimeOfDay(dateString: string | null): string {
     minute: '2-digit',
     hour12: true
   });
+}
+
+// Helper to format emotions - returns top 3 sorted by confidence
+function formatEmotions(
+  emotions: { emotion: string; confidence: number }[] | null,
+  fallbackLabel: string | null
+): string {
+  if (!emotions || emotions.length === 0) {
+    // Fallback to sentiment label
+    return fallbackLabel
+      ? fallbackLabel.charAt(0).toUpperCase() + fallbackLabel.slice(1)
+      : 'Neutral';
+  }
+
+  // Sort by confidence and take top 3
+  const topEmotions = [...emotions]
+    .sort((a, b) => b.confidence - a.confidence)
+    .slice(0, 3)
+    .map(e => e.emotion.toLowerCase());
+
+  return topEmotions.join(', ');
 }
 
 function EntryCard({ entry, index, scrollY, onPress }: EntryCardProps) {
@@ -198,8 +368,7 @@ function EntryCard({ entry, index, scrollY, onPress }: EntryCardProps) {
   // Format data for display
   const relativeTime = formatRelativeTime(entry.created_at);
   const timeOfDay = formatTimeOfDay(entry.created_at);
-  const sentimentLabel = entry.sentiment_label || 'neutral';
-  const sentimentDisplay = sentimentLabel.charAt(0).toUpperCase() + sentimentLabel.slice(1);
+  const emotionsDisplay = formatEmotions(entry.sentiment_emotions, entry.sentiment_label);
 
   // Get word count from transcription
   const wordCount = entry.transcription
@@ -213,13 +382,10 @@ function EntryCard({ entry, index, scrollY, onPress }: EntryCardProps) {
       onPress={handlePress}
       style={[styles.card, animatedStyle]}
     >
-      {/* Top row: date + sentiment */}
+      {/* Top row: date + emotions */}
       <View style={styles.topRow}>
         <Text style={styles.dateText}>{relativeTime}</Text>
-        <View style={styles.sentimentBadge}>
-          <View style={styles.sentimentDot} />
-          <Text style={styles.sentimentLabel}>{sentimentDisplay}</Text>
-        </View>
+        <Text style={styles.emotionsText}>{emotionsDisplay}</Text>
       </View>
 
       {/* Title */}
@@ -254,6 +420,33 @@ export default function EntriesScreen() {
   const [weeklyInsight, setWeeklyInsight] = useState<string | null>(null);
   const previousYearRef = useRef<number | null>(null);
 
+  // Time filter state
+  const [timeFilter, setTimeFilter] = useState<TimeFilter>('week');
+  const [selectedPeriodIndex, setSelectedPeriodIndex] = useState(0);
+
+  // Generate periods based on filter type
+  const periods = useMemo(() => generatePeriods(timeFilter, 5), [timeFilter]);
+
+  // Filter entries by selected period
+  const filteredEntries = useMemo(() => {
+    if (periods.length === 0) return entries;
+
+    const selectedPeriod = periods[selectedPeriodIndex];
+    if (!selectedPeriod) return entries;
+
+    return entries.filter(e => {
+      if (!e.created_at) return false;
+      const entryDate = new Date(e.created_at);
+      return entryDate >= selectedPeriod.start && entryDate <= selectedPeriod.end;
+    });
+  }, [entries, periods, selectedPeriodIndex]);
+
+  // Reset period selection when filter changes
+  const handleFilterChange = useCallback((newFilter: TimeFilter) => {
+    setTimeFilter(newFilter);
+    setSelectedPeriodIndex(0);
+  }, []);
+
   const scrollY = useSharedValue(0);
   const lastScrollY = useSharedValue(0);
   const orbIntensity = useMemo(() => makeMutable(0), []);
@@ -265,14 +458,14 @@ export default function EntriesScreen() {
 
   // Update year based on active entry
   const updateYear = useCallback((index: number) => {
-    if (index >= 0 && index < entries.length && entries[index].created_at) {
-      const entryYear = new Date(entries[index].created_at).getFullYear();
+    if (index >= 0 && index < filteredEntries.length && filteredEntries[index].created_at) {
+      const entryYear = new Date(filteredEntries[index].created_at).getFullYear();
       if (entryYear !== previousYearRef.current) {
         setCurrentYear(entryYear);
         previousYearRef.current = entryYear;
       }
     }
-  }, [entries]);
+  }, [filteredEntries]);
 
   // Haptic feedback and year update when active item changes
   useAnimatedReaction(
@@ -396,47 +589,40 @@ export default function EntriesScreen() {
   // Use weekly insight if available, otherwise fall back to stats
   const displayText = weeklyInsight || statsText;
 
-  // Animated style for stats text - fades on scroll
-  const statsAnimatedStyle = useAnimatedStyle(() => {
-    const opacity = interpolate(
-      scrollY.value,
-      [0, ITEM_TOTAL * 0.5],
-      [1, 0],
-      Extrapolation.CLAMP
-    );
-    const translateY = interpolate(
-      scrollY.value,
-      [0, ITEM_TOTAL],
-      [0, -20],
-      Extrapolation.CLAMP
-    );
-    return {
-      opacity,
-      transform: [{ translateY }],
-    };
-  });
-
   // Dynamic padding: top positions first item at slot, bottom accounts for tab bar
   const TAB_BAR_HEIGHT = 100; // Approximate height of custom tab bar with notch
+  const REDUCED_SLOT = SCREEN_HEIGHT * 0.02; // Reduced since insight is in flow
   const contentPadding = {
-    paddingTop: SLOT_POSITION,
+    paddingTop: REDUCED_SLOT,
     paddingBottom: SLOT_POSITION + TAB_BAR_HEIGHT,
   };
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
       <View style={styles.header}>
-        <View style={styles.headerLeft}>
-          <Text style={styles.title}>Entries</Text>
-          <View style={styles.yearContainer}>
-            {currentYear && (
-              <YearIndicator year={currentYear} />
-            )}
+        <View style={styles.headerTop}>
+          <View style={styles.headerLeft}>
+            <Text style={styles.title}>Entries</Text>
+            <View style={styles.yearContainer}>
+              {currentYear && (
+                <YearIndicator year={currentYear} />
+              )}
+            </View>
+          </View>
+          <View style={styles.headerOrbContainer}>
+            <Orb size={64} intensity={orbIntensity} />
           </View>
         </View>
-        <View style={styles.headerOrbContainer}>
-          <Orb size={64} intensity={orbIntensity} />
-        </View>
+        {/* Time filter in header */}
+        {entries.length > 0 && (
+          <TimeFilterHeader
+            filter={timeFilter}
+            onFilterChange={handleFilterChange}
+            periods={periods}
+            selectedPeriodIndex={selectedPeriodIndex}
+            onPeriodSelect={setSelectedPeriodIndex}
+          />
+        )}
       </View>
       <LivingBorder height={8} />
 
@@ -451,21 +637,21 @@ export default function EntriesScreen() {
             Tap the mic button to record your first thought
           </Text>
         </View>
+      ) : filteredEntries.length === 0 ? (
+        <View style={styles.centered}>
+          <Text style={styles.message}>No entries this period</Text>
+          <Text style={styles.submessage}>
+            Try selecting a different time period
+          </Text>
+        </View>
       ) : (
         <>
-          {/* Weekly insight text that fades on scroll */}
-          <Animated.View style={[styles.insightContainer, statsAnimatedStyle]}>
-            <ScrollView
-              style={styles.insightScroll}
-              contentContainerStyle={styles.insightScrollContent}
-              showsVerticalScrollIndicator={true}
-              indicatorStyle="white"
-            >
-              <Text style={styles.insightText}>
-                {displayText}
-              </Text>
-            </ScrollView>
-          </Animated.View>
+          {/* Weekly insight text */}
+          <View style={styles.insightContainer}>
+            <Text style={styles.insightText} numberOfLines={4}>
+              {displayText}
+            </Text>
+          </View>
           <Animated.ScrollView
           style={styles.scrollView}
           contentContainerStyle={[styles.scrollContent, contentPadding]}
@@ -475,7 +661,7 @@ export default function EntriesScreen() {
           snapToInterval={ITEM_TOTAL}
           decelerationRate="fast"
         >
-          {entries.map((entry, index) => (
+          {filteredEntries.map((entry, index) => (
             <View key={entry.id} style={styles.itemWrapper}>
               <EntryCard
                 entry={entry}
@@ -502,11 +688,15 @@ const styles = StyleSheet.create({
     backgroundColor: Brand.background,
   },
   header: {
+    paddingHorizontal: Spacing.lg,
+    paddingTop: Spacing.md,
+    paddingBottom: Spacing.sm,
+    zIndex: 10,
+  },
+  headerTop: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: Spacing.lg,
-    paddingVertical: Spacing.md,
   },
   headerLeft: {
     flex: 1,
@@ -532,19 +722,48 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  filterContainer: {
+    marginTop: Spacing.sm,
+  },
+  filterToggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginBottom: Spacing.sm,
+  },
+  filterToggleText: {
+    fontFamily: Typography.family.medium,
+    fontSize: Typography.size.sm,
+    color: Brand.text,
+  },
+  periodsWrapper: {
+    marginHorizontal: -Spacing.lg,
+  },
+  periodsContainer: {
+    flexDirection: 'row',
+    gap: Spacing.sm,
+    paddingHorizontal: Spacing.lg,
+  },
+  periodTab: {
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.xs,
+    borderRadius: BorderRadius.md,
+  },
+  periodTabActive: {
+    backgroundColor: Brand.card,
+  },
+  periodTabText: {
+    fontFamily: Typography.family.medium,
+    fontSize: Typography.size.xs,
+    color: Brand.textMuted,
+    letterSpacing: 0.3,
+  },
+  periodTabTextActive: {
+    color: Brand.text,
+  },
   insightContainer: {
-    position: 'absolute',
-    top: SCREEN_HEIGHT * 0.18,
-    left: Spacing.xl,
-    right: Spacing.xl,
-    maxHeight: SCREEN_HEIGHT * 0.15,
-    zIndex: 1,
-  },
-  insightScroll: {
-    flex: 1,
-  },
-  insightScrollContent: {
-    paddingBottom: Spacing.sm,
+    paddingHorizontal: Spacing.xl,
+    paddingVertical: Spacing.sm,
   },
   insightText: {
     textAlign: 'center',
@@ -583,21 +802,12 @@ const styles = StyleSheet.create({
     color: Brand.textMuted,
     letterSpacing: 0.3,
   },
-  sentimentBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  sentimentDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: Brand.accent,
-    marginRight: 5,
-  },
-  sentimentLabel: {
+  emotionsText: {
     fontFamily: Typography.family.regular,
     fontSize: Typography.size.xs,
     color: Brand.textMuted,
+    maxWidth: '50%',
+    textAlign: 'right',
   },
   cardTitle: {
     fontFamily: Typography.family.semibold,
