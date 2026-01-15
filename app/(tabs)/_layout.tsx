@@ -1,11 +1,11 @@
 import { Tabs, useRouter } from 'expo-router';
-import { View, Text, StyleSheet, Dimensions } from 'react-native';
+import { View, StyleSheet, Dimensions } from 'react-native';
 import { Pressable } from 'react-native-gesture-handler';
-import { Feather } from '@expo/vector-icons';
 import { BottomTabBarProps } from '@react-navigation/bottom-tabs';
-import Svg, { Path } from 'react-native-svg';
+import Svg, { Path, Circle, Line } from 'react-native-svg';
 import Orb from '@/components/Orb';
-import { Brand, Colors, Typography } from '@/constants/theme';
+import { Brand, Colors } from '@/constants/theme';
+import { EntriesIcon, ProfileIcon, MicIcon } from '@/components/icons/TabIcons';
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
@@ -28,39 +28,75 @@ const BAR_WIDTH = SCREEN_WIDTH;
 const BAR_HEIGHT = 56;
 const NOTCH_RADIUS = 40;
 const ORB_SIZE = 64;
-const TAB_ICON_SIZE = 22;
+const TAB_ICON_SIZE = 26;
 const SAFE_BOTTOM = 28; // Safe area for home indicator
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
 // ============================================================================
-// FLUID BAR SHAPE (SVG)
+// TERMINAL BAR SHAPE (SVG) - Wireframe geometric design
 // ============================================================================
 
-function FluidBarShape() {
-  // Create a smooth curved notch path - flat bottom, curves only at top
+function TerminalBarShape() {
   const w = BAR_WIDTH;
   const h = BAR_HEIGHT + SAFE_BOTTOM;
-  const r = 0; // no top corner radius - straight edges
-  const nr = NOTCH_RADIUS;
   const cx = w / 2;
+  const notchWidth = 38;
+  const notchDepth = 32;
+  const margin = 24;
+  const bracketSize = 8;
 
-  // Smooth bezier curve for the notch
-  const path = `
-    M 0 0
-    L ${cx - nr - 16} 0
-    C ${cx - nr} 0, ${cx - nr + 4} 4, ${cx - nr + 12} 16
-    Q ${cx} ${BAR_HEIGHT - 8}, ${cx + nr - 12} 16
-    C ${cx + nr - 4} 4, ${cx + nr} 0, ${cx + nr + 16} 0
-    L ${w} 0
-    L ${w} ${h}
-    L 0 ${h}
-    Z
+  // Angular notch path with sharper angles
+  const mainPath = `
+    M ${margin + bracketSize} 0
+    L ${cx - notchWidth} 0
+    L ${cx - notchWidth + 6} ${notchDepth}
+    L ${cx + notchWidth - 6} ${notchDepth}
+    L ${cx + notchWidth} 0
+    L ${w - margin - bracketSize} 0
+  `;
+
+  // Left bracket
+  const leftBracket = `
+    M ${margin + bracketSize} 0
+    L ${margin} 0
+    L ${margin} ${bracketSize}
+  `;
+
+  // Right bracket
+  const rightBracket = `
+    M ${w - margin - bracketSize} 0
+    L ${w - margin} 0
+    L ${w - margin} ${bracketSize}
   `;
 
   return (
     <Svg width={w} height={h} style={styles.barSvg}>
-      <Path d={path} fill={Colors.gray[50]} />
+      {/* Main bar line */}
+      <Path
+        d={mainPath}
+        stroke={Colors.gray[400]}
+        strokeWidth={1}
+        fill="none"
+      />
+      {/* Corner brackets */}
+      <Path
+        d={leftBracket}
+        stroke={Colors.gray[500]}
+        strokeWidth={1}
+        fill="none"
+      />
+      <Path
+        d={rightBracket}
+        stroke={Colors.gray[500]}
+        strokeWidth={1}
+        fill="none"
+      />
+      {/* Notch corner accents */}
+      <Circle cx={cx - notchWidth} cy={0} r={1.5} fill={Colors.gray[500]} />
+      <Circle cx={cx + notchWidth} cy={0} r={1.5} fill={Colors.gray[500]} />
+      {/* Bottom notch point accent */}
+      <Circle cx={cx} cy={notchDepth + 2} r={1} fill={Colors.gray[600]} />
     </Svg>
   );
 }
@@ -70,14 +106,14 @@ function FluidBarShape() {
 // ============================================================================
 
 interface TabButtonProps {
-  icon: keyof typeof Feather.glyphMap;
+  Icon: React.ComponentType<{ size?: number; color?: string }>;
   label: string;
   isFocused: boolean;
   onPress: () => void;
   side: 'left' | 'right';
 }
 
-function TabButton({ icon, label, isFocused, onPress, side }: TabButtonProps) {
+function TabButton({ Icon, label, isFocused, onPress, side }: TabButtonProps) {
   const scale = useSharedValue(1);
 
   const animatedStyle = useAnimatedStyle(() => ({
@@ -112,19 +148,10 @@ function TabButton({ icon, label, isFocused, onPress, side }: TabButtonProps) {
       accessibilityLabel={label}
       accessibilityState={{ selected: isFocused }}
     >
-      <Feather
-        name={icon}
+      <Icon
         size={TAB_ICON_SIZE}
         color={isFocused ? Colors.white : Colors.gray[500]}
       />
-      <Text
-        style={[
-          styles.tabLabel,
-          { color: isFocused ? Colors.white : Colors.gray[500] },
-        ]}
-      >
-        {label}
-      </Text>
     </AnimatedPressable>
   );
 }
@@ -181,7 +208,7 @@ function FloatingOrb({ intensity }: FloatingOrbProps) {
 
       {/* Center mic button */}
       <View style={styles.micButton} pointerEvents="none">
-        <Feather name="mic" size={22} color={Colors.gray[500]} />
+        <MicIcon size={22} color={Colors.gray[500]} />
       </View>
     </AnimatedPressable>
   );
@@ -219,18 +246,15 @@ function FluidTabBar({ state, navigation }: BottomTabBarProps) {
 
   return (
     <View style={styles.wrapper} pointerEvents="box-none" accessibilityRole="tablist">
-      {/* Fluid bar background */}
+      {/* Terminal bar */}
       <View style={styles.barContainer}>
-        <FluidBarShape />
-
-        {/* Border overlay for depth */}
-        <View style={styles.barBorder} />
+        <TerminalBarShape />
       </View>
 
       {/* Tab buttons positioned over the bar */}
       <View style={styles.tabsContainer}>
         <TabButton
-          icon="book-open"
+          Icon={EntriesIcon}
           label="Entries"
           isFocused={state.index === 0}
           onPress={() => handleTabPress(0)}
@@ -241,7 +265,7 @@ function FluidTabBar({ state, navigation }: BottomTabBarProps) {
         <FloatingOrb intensity={orbIntensity} />
 
         <TabButton
-          icon="user"
+          Icon={ProfileIcon}
           label="Profile"
           isFocused={state.index === 1}
           onPress={() => handleTabPress(1)}
@@ -292,29 +316,14 @@ const styles = StyleSheet.create({
     elevation: 10,
   },
 
-  // Bar container - connects to bottom
+  // Bar container - minimal terminal style
   barContainer: {
     width: BAR_WIDTH,
     height: BAR_HEIGHT + SAFE_BOTTOM,
-    // Shadow only on top
-    shadowColor: Colors.black,
-    shadowOffset: { width: 0, height: -2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 8,
-    elevation: 12,
   },
 
   barSvg: {
     position: 'absolute',
-  },
-
-  barBorder: {
-    position: 'absolute',
-    width: BAR_WIDTH,
-    height: 1,
-    top: 0,
-    backgroundColor: Colors.gray[200],
-    opacity: 0.2,
   },
 
   // Tabs overlay - icons centered in top portion
@@ -333,21 +342,13 @@ const styles = StyleSheet.create({
   tabButton: {
     alignItems: 'center',
     justifyContent: 'center',
-    width: 64,
-    height: 44,
-    gap: 4,
+    width: 48,
+    height: 48,
   },
 
   leftTab: {},
 
   rightTab: {},
-
-  tabLabel: {
-    fontFamily: Typography.header.medium,
-    fontSize: 10,
-    textTransform: 'uppercase',
-    letterSpacing: 1,
-  },
 
   // Orb - sits in the notch
   orbButton: {
@@ -357,16 +358,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: Brand.background,
-    marginTop: -16,
-    // Border
-    borderWidth: 2,
-    borderColor: Colors.gray[200],
-    // Shadow
-    shadowColor: Colors.black,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 10,
-    elevation: 14,
+    marginTop: -8,
+    // Wireframe border
+    borderWidth: 1,
+    borderColor: Colors.gray[400],
     overflow: 'hidden',
   },
 
