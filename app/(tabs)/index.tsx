@@ -268,28 +268,31 @@ function TimeFilterHeader({
 interface InsightSummaryProps {
   periodStart: Date;
   periodEnd: Date;
+  filterType: TimeFilter;
   entryCount: number;
   cache: Record<string, string>;
   onCacheUpdate: (key: string, value: string) => void;
 }
 
-function getCacheKey(start: Date): string {
-  return `insight-${start.toISOString().slice(0, 10)}`;
+function getCacheKey(filterType: TimeFilter, start: Date): string {
+  return `insight-${filterType}-${start.toISOString().slice(0, 10)}`;
 }
 
 function InsightSummary({
   periodStart,
   periodEnd,
+  filterType,
   entryCount,
   cache,
   onCacheUpdate,
 }: InsightSummaryProps) {
   const [insight, setInsight] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const abortControllerRef = useRef<AbortController | null>(null);
+  const fetchTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isMountedRef = useRef(true);
 
   const fetchInsight = useCallback(async () => {
-    const cacheKey = getCacheKey(periodStart);
+    const cacheKey = getCacheKey(filterType, periodStart);
 
     // Check cache first
     if (cache[cacheKey]) {
@@ -306,12 +309,6 @@ function InsightSummary({
       return;
     }
 
-    // Cancel any pending request
-    if (abortControllerRef.current) {
-      abortControllerRef.current.abort();
-    }
-    abortControllerRef.current = new AbortController();
-
     setLoading(true);
 
     try {
@@ -322,30 +319,43 @@ function InsightSummary({
         },
       });
 
+      // Check if still mounted before updating state
+      if (!isMountedRef.current) return;
+
       if (error) throw error;
 
       const insightText = data?.insight || 'Unable to generate insight.';
       setInsight(insightText);
       onCacheUpdate(cacheKey, insightText);
     } catch (err) {
-      // Only log if not aborted
-      if (err instanceof Error && err.name !== 'AbortError') {
-        Sentry.captureException(err, {
-          tags: { component: 'InsightSummary', action: 'fetch_insight' },
-        });
-      }
+      if (!isMountedRef.current) return;
+      Sentry.captureException(err, {
+        tags: { component: 'InsightSummary', action: 'fetch_insight' },
+      });
       setInsight('Unable to load insight.');
     } finally {
-      setLoading(false);
+      if (isMountedRef.current) {
+        setLoading(false);
+      }
     }
-  }, [periodStart, periodEnd, entryCount, cache, onCacheUpdate]);
+  }, [periodStart, periodEnd, filterType, entryCount, cache, onCacheUpdate]);
 
   useEffect(() => {
-    fetchInsight();
+    isMountedRef.current = true;
+
+    // Debounce: wait 300ms before fetching to handle rapid switching
+    if (fetchTimeoutRef.current) {
+      clearTimeout(fetchTimeoutRef.current);
+    }
+
+    fetchTimeoutRef.current = setTimeout(() => {
+      fetchInsight();
+    }, 300);
 
     return () => {
-      if (abortControllerRef.current) {
-        abortControllerRef.current.abort();
+      isMountedRef.current = false;
+      if (fetchTimeoutRef.current) {
+        clearTimeout(fetchTimeoutRef.current);
       }
     };
   }, [fetchInsight]);
@@ -738,6 +748,7 @@ export default function EntriesScreen() {
             <InsightSummary
               periodStart={selectedPeriod.start}
               periodEnd={selectedPeriod.end}
+              filterType={timeFilter}
               entryCount={filteredEntries.length}
               cache={insightCache}
               onCacheUpdate={handleInsightCacheUpdate}
