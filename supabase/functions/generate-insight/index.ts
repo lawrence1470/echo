@@ -42,11 +42,16 @@ serve(async (req) => {
     // Use service role client for database operations
     const supabase = createServiceClient();
 
-    // Get entries from last 7 days
+    // Parse request body for custom date range
+    const body = await req.json().catch(() => ({}));
+    const { period_start: customStart, period_end: customEnd } = body;
+
+    // Get entries from custom range or default to last 7 days
     const sevenDaysAgo = new Date();
     sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
-    const periodStart = sevenDaysAgo.toISOString();
-    const periodEnd = new Date().toISOString();
+    const periodStart = customStart || sevenDaysAgo.toISOString();
+    const periodEnd = customEnd || new Date().toISOString();
+    const isCustomPeriod = Boolean(customStart);
 
     const { data: entries, error: entriesError } = await supabase
       .from('diary_entries')
@@ -132,7 +137,7 @@ serve(async (req) => {
           role: 'user',
           content: JSON.stringify({
             entry_count: entryCount,
-            time_period: 'past 7 days',
+            time_period: isCustomPeriod ? 'selected period' : 'past 7 days',
             average_sentiment_score: scoreCount > 0 ? (totalScore / scoreCount).toFixed(2) : 0,
             dominant_sentiment: dominantSentiment,
             top_emotions: topEmotions,

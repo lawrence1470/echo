@@ -1,4 +1,4 @@
-import { useCallback, useState, useRef, useMemo } from 'react';
+import { useCallback, useState, useRef, useMemo, useEffect } from 'react';
 import { View, Text, StyleSheet, Dimensions, Pressable, ScrollView, TouchableOpacity } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
@@ -17,6 +17,7 @@ import Animated, {
   WithSpringConfig,
   FadeIn,
   FadeOut,
+  makeMutable,
 } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
@@ -26,7 +27,7 @@ import { Sentry } from '@/lib/sentry';
 import { useFocusEffect } from '@react-navigation/native';
 import Orb from '@/components/Orb';
 import LivingBorder from '@/components/LivingBorder';
-import { makeMutable } from 'react-native-reanimated';
+import ShimmeringText from '@/components/ShimmeringText';
 
 // ============================================================================
 // LAYOUT CONSTANTS
@@ -260,6 +261,114 @@ function TimeFilterHeader({
   );
 }
 
+// ============================================================================
+// INSIGHT SUMMARY COMPONENT
+// ============================================================================
+
+interface InsightSummaryProps {
+  periodStart: Date;
+  periodEnd: Date;
+  entryCount: number;
+  cache: Record<string, string>;
+  onCacheUpdate: (key: string, value: string) => void;
+}
+
+function getCacheKey(start: Date): string {
+  return `insight-${start.toISOString().slice(0, 10)}`;
+}
+
+function InsightSummary({
+  periodStart,
+  periodEnd,
+  entryCount,
+  cache,
+  onCacheUpdate,
+}: InsightSummaryProps) {
+  const [insight, setInsight] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const abortControllerRef = useRef<AbortController | null>(null);
+
+  const fetchInsight = useCallback(async () => {
+    const cacheKey = getCacheKey(periodStart);
+
+    // Check cache first
+    if (cache[cacheKey]) {
+      setInsight(cache[cacheKey]);
+      setLoading(false);
+      return;
+    }
+
+    // No entries in period - show fallback immediately
+    if (entryCount === 0) {
+      const fallbackText = 'No entries in this period yet.';
+      setInsight(fallbackText);
+      setLoading(false);
+      return;
+    }
+
+    // Cancel any pending request
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+    }
+    abortControllerRef.current = new AbortController();
+
+    setLoading(true);
+
+    try {
+      const { data, error } = await supabase.functions.invoke('generate-insight', {
+        body: {
+          period_start: periodStart.toISOString(),
+          period_end: periodEnd.toISOString(),
+        },
+      });
+
+      if (error) throw error;
+
+      const insightText = data?.insight || 'Unable to generate insight.';
+      setInsight(insightText);
+      onCacheUpdate(cacheKey, insightText);
+    } catch (err) {
+      // Only log if not aborted
+      if (err instanceof Error && err.name !== 'AbortError') {
+        Sentry.captureException(err, {
+          tags: { component: 'InsightSummary', action: 'fetch_insight' },
+        });
+      }
+      setInsight('Unable to load insight.');
+    } finally {
+      setLoading(false);
+    }
+  }, [periodStart, periodEnd, entryCount, cache, onCacheUpdate]);
+
+  useEffect(() => {
+    fetchInsight();
+
+    return () => {
+      if (abortControllerRef.current) {
+        abortControllerRef.current.abort();
+      }
+    };
+  }, [fetchInsight]);
+
+  return (
+    <View style={styles.insightContainer}>
+      {loading ? (
+        <ShimmeringText
+          text="Loading your reflection..."
+          fontSize={14}
+          color={Brand.textMuted}
+          shimmerColor={Brand.text}
+          duration={1500}
+        />
+      ) : (
+        <Text style={styles.insightText} numberOfLines={4}>
+          {insight}
+        </Text>
+      )}
+    </View>
+  );
+}
+
 // Helper to format relative time like "2H AGO", "1D", "JAN 5"
 function formatRelativeTime(dateString: string | null): string {
   if (!dateString) return '';
@@ -417,12 +526,18 @@ export default function EntriesScreen() {
   const [entries, setEntries] = useState<DiaryEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [currentYear, setCurrentYear] = useState<number | null>(null);
-  const [weeklyInsight, setWeeklyInsight] = useState<string | null>(null);
   const previousYearRef = useRef<number | null>(null);
 
   // Time filter state
   const [timeFilter, setTimeFilter] = useState<TimeFilter>('week');
   const [selectedPeriodIndex, setSelectedPeriodIndex] = useState(0);
+
+  // Insight cache to avoid duplicate API calls
+  const [insightCache, setInsightCache] = useState<Record<string, string>>({});
+
+  const handleInsightCacheUpdate = useCallback((key: string, value: string) => {
+    setInsightCache(prev => ({ ...prev, [key]: value }));
+  }, []);
 
   // Generate periods based on filter type
   const periods = useMemo(() => generatePeriods(timeFilter, 5), [timeFilter]);
@@ -518,37 +633,25 @@ export default function EntriesScreen() {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) return;
 
-      // Fetch entries and insight in parallel
-      const [entriesResult, insightResult] = await Promise.all([
-        supabase
-          .from('diary_entries')
-          .select('*')
-          .eq('user_id', session.user.id)
-          .order('created_at', { ascending: false }),
-        supabase
-          .from('user_insights')
-          .select('insight_text')
-          .eq('user_id', session.user.id)
-          .single(),
-      ]);
+      const entriesResult = await supabase
+        .from('diary_entries')
+        .select('*')
+        .eq('user_id', session.user.id)
+        .order('created_at', { ascending: false });
 
       if (entriesResult.error) {
         Sentry.captureException(entriesResult.error, {
           tags: { screen: 'home', action: 'fetch_entries' },
         });
       } else if (entriesResult.data) {
-        setEntries(entriesResult.data);
+        // Cast to DiaryEntry[] since database returns Json type for sentiment_emotions
+        setEntries(entriesResult.data as DiaryEntry[]);
         // Set initial year from first entry
         if (entriesResult.data.length > 0 && entriesResult.data[0].created_at) {
           const firstYear = new Date(entriesResult.data[0].created_at).getFullYear();
           setCurrentYear(firstYear);
           previousYearRef.current = firstYear;
         }
-      }
-
-      // Set insight if available (don't capture error for missing insight - expected for new users)
-      if (!insightResult.error && insightResult.data?.insight_text) {
-        setWeeklyInsight(insightResult.data.insight_text);
       }
 
       setLoading(false);
@@ -570,24 +673,8 @@ export default function EntriesScreen() {
     router.push(`/entry/${id}`);
   }, [router]);
 
-  // Calculate stats for fallback
-  const statsText = useMemo(() => {
-    if (entries.length === 0) return '';
-
-    const now = new Date();
-    const weekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
-    const entriesThisWeek = entries.filter(e =>
-      e.created_at && new Date(e.created_at) >= weekAgo
-    ).length;
-
-    if (entriesThisWeek === 0) {
-      return `${entries.length} total entries`;
-    }
-    return `${entriesThisWeek} ${entriesThisWeek === 1 ? 'entry' : 'entries'} this week`;
-  }, [entries]);
-
-  // Use weekly insight if available, otherwise fall back to stats
-  const displayText = weeklyInsight || statsText;
+  // Get the currently selected period for InsightSummary
+  const selectedPeriod = periods[selectedPeriodIndex];
 
   // Dynamic padding: top positions first item at slot, bottom accounts for tab bar
   const TAB_BAR_HEIGHT = 100; // Approximate height of custom tab bar with notch
@@ -646,12 +733,16 @@ export default function EntriesScreen() {
         </View>
       ) : (
         <>
-          {/* Weekly insight text */}
-          <View style={styles.insightContainer}>
-            <Text style={styles.insightText} numberOfLines={4}>
-              {displayText}
-            </Text>
-          </View>
+          {/* Dynamic insight summary */}
+          {selectedPeriod && (
+            <InsightSummary
+              periodStart={selectedPeriod.start}
+              periodEnd={selectedPeriod.end}
+              entryCount={filteredEntries.length}
+              cache={insightCache}
+              onCacheUpdate={handleInsightCacheUpdate}
+            />
+          )}
           <Animated.ScrollView
           style={styles.scrollView}
           contentContainerStyle={[styles.scrollContent, contentPadding]}
