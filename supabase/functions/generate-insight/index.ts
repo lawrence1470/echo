@@ -14,18 +14,19 @@ interface EntryData {
   created_at: string;
 }
 
-const SYSTEM_PROMPT = `You write brief, warm weekly reflections for a personal diary app.
-Based on the user's entries, write exactly 2 sentences:
-- First sentence: mention entry count and what themes/topics they journaled about
-- Second sentence: describe their emotional state based on sentiments and emotions
+const SYSTEM_PROMPT = `You write brief, warm reflections for a personal voice diary app.
+Based on the user's journal entries from the specified time period, write exactly 2 sentences:
+- First sentence: mention entry count and the SPECIFIC themes/topics they journaled about (reference actual content, events, or thoughts)
+- Second sentence: describe their emotional state based on the sentiments and emotions
 
 Rules:
 - Be warm but not overly cheerful
-- Be specific to their content, not generic
+- Be SPECIFIC - mention actual topics, events, people, or thoughts from their entries
 - No emojis
 - If entries are negative/difficult, be supportive not dismissive
-- Keep total under 30 words
-- Use "you" to address the user directly`;
+- Keep total under 40 words
+- Use "you" to address the user directly
+- Reference the time period naturally (e.g., "this week", "over the past month")`;
 
 serve(async (req) => {
   // Handle CORS preflight
@@ -121,13 +122,20 @@ serve(async (req) => {
       .slice(0, 3)
       .map(([emotion]) => emotion);
 
-    // Build context for GPT
+    // Build context for GPT - use more content for better accuracy
+    // For few entries, include more content; for many entries, use shorter snippets
+    const maxContentLength = entryCount <= 3 ? 1500 : entryCount <= 7 ? 800 : 500;
     const entrySnippets = typedEntries.map((entry) => ({
       title: entry.title || 'Untitled',
-      snippet: entry.transcription?.substring(0, 200) || '',
+      content: entry.transcription?.substring(0, maxContentLength) || '',
       sentiment: entry.sentiment_label,
       emotions: entry.sentiment_emotions?.map((e) => e.emotion) || [],
     }));
+
+    // Format date range for context
+    const startDate = new Date(periodStart);
+    const endDate = new Date(periodEnd);
+    const dateRangeStr = `${startDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} - ${endDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}`;
 
     // Generate personalized insight with GPT
     const result = await callOpenAI({
@@ -138,15 +146,14 @@ serve(async (req) => {
           role: 'user',
           content: JSON.stringify({
             entry_count: entryCount,
-            time_period: isCustomPeriod ? 'selected period' : 'past 7 days',
-            average_sentiment_score: scoreCount > 0 ? (totalScore / scoreCount).toFixed(2) : 0,
-            dominant_sentiment: dominantSentiment,
+            date_range: dateRangeStr,
+            overall_mood: dominantSentiment,
             top_emotions: topEmotions,
-            entries: entrySnippets,
+            journal_entries: entrySnippets,
           }),
         },
       ],
-      max_tokens: 100,
+      max_tokens: 150,
       temperature: 0.7,
     });
 
