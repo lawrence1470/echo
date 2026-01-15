@@ -209,8 +209,14 @@ function TimeFilterHeader({
   const periodScrollRef = useRef<ScrollView>(null);
 
   const toggleFilter = useCallback(() => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     onFilterChange(filter === 'week' ? 'month' : 'week');
   }, [filter, onFilterChange]);
+
+  const handlePeriodSelect = useCallback((index: number) => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    onPeriodSelect(index);
+  }, [onPeriodSelect]);
 
   return (
     <View style={styles.filterContainer}>
@@ -238,7 +244,7 @@ function TimeFilterHeader({
           {periods.map((period, index) => (
             <TouchableOpacity
               key={period.label}
-              onPress={() => onPeriodSelect(index)}
+              onPress={() => handlePeriodSelect(index)}
               activeOpacity={0.7}
               style={[
                 styles.periodTab,
