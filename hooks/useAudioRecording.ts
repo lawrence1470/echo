@@ -143,6 +143,8 @@ export function useAudioRecording(config: AudioRecordingConfig = {}): AudioRecor
     await setAudioModeAsync({
       allowsRecording: true,
       playsInSilentMode: true,
+      interruptionMode: 'duckOthers',
+      interruptionModeAndroid: 'duckOthers',
     });
   }, []);
 
