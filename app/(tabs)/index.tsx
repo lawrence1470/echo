@@ -686,12 +686,10 @@ export default function EntriesScreen() {
   // Get the currently selected period for InsightSummary
   const selectedPeriod = periods[selectedPeriodIndex];
 
-  // Dynamic padding: top positions first item at slot, bottom accounts for tab bar
-  const TAB_BAR_HEIGHT = 100; // Approximate height of custom tab bar with notch
-  const REDUCED_SLOT = SCREEN_HEIGHT * 0.02; // Reduced since insight is in flow
+  // Dynamic padding: top positions first item at slot, bottom allows last item to reach center
   const contentPadding = {
-    paddingTop: REDUCED_SLOT,
-    paddingBottom: SLOT_POSITION + TAB_BAR_HEIGHT,
+    paddingTop: SCREEN_HEIGHT * 0.02,
+    paddingBottom: SCREEN_HEIGHT * 0.5,
   };
 
   return (
