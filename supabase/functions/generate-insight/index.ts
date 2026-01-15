@@ -58,6 +58,7 @@ serve(async (req) => {
       .select('title, transcription, sentiment_score, sentiment_label, sentiment_emotions, created_at')
       .eq('user_id', user.id)
       .gte('created_at', periodStart)
+      .lte('created_at', periodEnd)
       .order('created_at', { ascending: false });
 
     if (entriesError) {
