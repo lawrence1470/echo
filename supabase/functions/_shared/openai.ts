@@ -71,6 +71,42 @@ export async function callOpenAI(
 }
 
 /**
+ * Call xAI Grok Chat Completions API
+ */
+export async function callGrok(
+  request: ChatCompletionRequest
+): Promise<{ success: true; data: ChatCompletionResponse } | { success: false; error: string }> {
+  const { xaiApiKey } = getEnvConfig();
+
+  if (!xaiApiKey) {
+    return { success: false, error: 'xAI API key not configured' };
+  }
+
+  try {
+    const response = await fetch('https://api.x.ai/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${xaiApiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(request),
+    });
+
+    if (!response.ok) {
+      const errorData = await response.json();
+      console.error('xAI API error:', errorData);
+      return { success: false, error: 'xAI API call failed' };
+    }
+
+    const data = await response.json() as ChatCompletionResponse;
+    return { success: true, data };
+  } catch (error) {
+    console.error('xAI request error:', error);
+    return { success: false, error: 'Failed to call xAI API' };
+  }
+}
+
+/**
  * Call OpenAI Whisper API for audio transcription
  */
 export async function transcribeAudio(

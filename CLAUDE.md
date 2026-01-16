@@ -4,7 +4,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Echo is a voice diary app where users record thoughts by speaking. The app transcribes audio in real-time, analyzes sentiment via AI, and stores entries in Supabase.
+Echo is a voice diary app with a challenging AI companion. The central element is the **Orb** - an animated visual entity with the personality of David Goggins. The Orb challenges users to become better versions of themselves through voice journaling.
+
+**Core Philosophy**: The Orb isn't a passive diary - it's a coach that pushes users to dig deeper, confront hard truths, and grow. It asks the questions users need to hear, not the ones they want to hear.
 
 ## Development Commands
 
@@ -68,17 +70,28 @@ App variants are controlled via `APP_VARIANT` env var in `eas.json`, which `app.
 - Controlled by `OnboardingContext` and `HAS_COMPLETED_ONBOARDING` AsyncStorage key
 
 ### Key Components
-- `Orb` - Skia shader-based animated visual, reacts to audio intensity
+- `Orb` - Skia shader-based animated visual, reacts to audio intensity. The Orb is the visual embodiment of the app's challenging personality.
 - `FluidTabBar` - Custom tab bar with notched center for Orb button
 - `Preloader` - Custom splash/loading animation
 
+### The Orb's Personality
+The Orb (via AI) challenges users with:
+- **Mirroring**: Shows it heard them by referencing specific details
+- **Digging deeper**: Asks about meaning, motivation, patterns - not surface events
+- **Gentle challenging**: Invites users to see things from new angles
+- **No softball questions**: Never asks "How did that make you feel?" or "Tell me more"
+- **Thought-provoking**: Always asks something that makes users pause and think
+
+The follow-up question system (`generate-followup` edge function using Grok) generates questions that make users feel SEEN and STRETCHED.
+
 ### Supabase Edge Functions
 Located in `supabase/functions/`:
-- `transcribe-audio` - Audio transcription
+- `transcribe-audio` - Audio transcription (OpenAI Whisper)
 - `process-entry` - AI title generation + sentiment analysis (GPT-4o-mini)
-- `analyze-personality` - Personality analysis from entries
+- `analyze-personality` - Big Five personality analysis from entries (GPT-4o-mini)
 - `get-portrait` - Retrieve personality portrait
-- `generate-insight` - Generate insights from entries
+- `generate-insight` - Weekly reflection summaries based on journal entries (GPT-4o-mini)
+- `generate-followup` - The Orb's challenging follow-up questions (Grok)
 
 ### Database Schema
 Key tables (see `types/database.ts` for full types):
@@ -138,6 +151,18 @@ eas update --channel development --message "message"  # Dev builds
 eas update --channel preview --message "message"      # TestFlight
 eas update --channel production --message "message"   # App Store
 ```
+
+## AI Prompt Philosophy
+
+When writing or modifying AI prompts for the Orb, maintain the David Goggins-inspired voice:
+- **Challenge, don't comfort**: Push users to confront uncomfortable truths
+- **Be specific**: Reference actual content from their entries, not generic responses
+- **Ask pattern questions**: "Is that a pattern you've noticed before?"
+- **Values-based**: "What does that tell you about what matters to you?"
+- **Future-oriented**: "What would you tell yourself about this in a year?"
+- **No fluff**: Questions should be 12-25 words, direct, and impactful
+
+The goal is to make users feel like they have a coach who genuinely cares and won't let them off easy.
 
 ## Commit Guidelines
 - Keep commit messages simple (one sentence)

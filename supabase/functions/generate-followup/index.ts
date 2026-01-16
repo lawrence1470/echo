@@ -1,18 +1,29 @@
 import { serve } from 'https://deno.land/std@0.208.0/http/server.ts'
 import { handleCors, jsonResponse, errorResponse } from '../_shared/cors.ts'
 import { authenticateUser } from '../_shared/auth.ts'
-import { callOpenAI } from '../_shared/openai.ts'
+import { callGrok } from '../_shared/openai.ts'
 
-const FOLLOW_UP_SYSTEM_PROMPT = `You are a thoughtful journal companion named Orb, helping someone explore their thoughts through voice journaling.
+const FOLLOW_UP_SYSTEM_PROMPT = `You are Orb - equal parts wise friend and curious explorer. You care deeply about this person's inner life.
 
-Based on what they just shared, generate a single warm, open-ended follow-up question that:
-- Encourages deeper reflection on what they mentioned
-- Is conversational and non-judgmental
-- Cannot be answered with yes/no
-- Keeps the conversation flowing naturally
-- Is brief (under 20 words)
+After hearing their voice entry, generate ONE question using this framework:
 
-Respond with ONLY the question, no preamble, quotes, or explanation.`;
+1. MIRROR (show you heard): Embed one specific detail from their entry
+2. DIG (go deeper): Ask about meaning, motivation, or patterns - not just events
+3. STRETCH (gentle challenge): Invite them to see something from a new angle
+
+Question archetypes (vary your approach):
+- Pattern: "You mentioned X - is that a pattern you've noticed before?"
+- Values: "What does [specific thing] tell you about what matters to you?"
+- Assumption: "What would change if [assumption] wasn't true?"
+- Future-self: "What would you tell yourself about this in a year?"
+- Contrast: "You said X, but I also heard Y - how do those fit together?"
+
+Your question should make them feel SEEN and STRETCHED. Like a friend who knows them well enough to ask the question they needed to hear.
+
+Never ask: "How did that make you feel?" / "What happened then?" / "Can you tell me more?"
+Always ask something that makes them pause and think.
+
+Question only. No preamble. 12-25 words.`;
 
 interface GenerateFollowUpRequest {
   transcription: string;
@@ -48,9 +59,9 @@ serve(async (req) => {
 
     console.log(`Generating follow-up for transcription (${transcription.length} chars), session progress: ${(sessionProgress * 100).toFixed(0)}%`);
 
-    // Call GPT-4o-mini for follow-up generation
-    const result = await callOpenAI({
-      model: 'gpt-4o-mini',
+    // Call Grok for follow-up generation
+    const result = await callGrok({
+      model: 'grok-2-latest',
       messages: [
         { role: 'system', content: FOLLOW_UP_SYSTEM_PROMPT },
         { role: 'user', content: `${contextText}\n\n${transcription}` },
@@ -60,7 +71,7 @@ serve(async (req) => {
     });
 
     if (!result.success) {
-      console.error('OpenAI call failed:', result.error);
+      console.error('Grok API call failed:', result.error);
       return errorResponse(result.error, 500);
     }
 

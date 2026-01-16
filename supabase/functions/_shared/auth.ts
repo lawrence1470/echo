@@ -9,6 +9,7 @@ export function getEnvConfig() {
   const supabaseAnonKey = Deno.env.get('SUPABASE_ANON_KEY');
   const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
   const openaiApiKey = Deno.env.get('OPENAI_API_KEY');
+  const xaiApiKey = Deno.env.get('XAI_API_KEY');
 
   if (!supabaseUrl || !supabaseAnonKey) {
     throw new Error('Missing required Supabase environment variables');
@@ -19,6 +20,7 @@ export function getEnvConfig() {
     supabaseAnonKey,
     supabaseServiceKey,
     openaiApiKey,
+    xaiApiKey,
   };
 }
 
