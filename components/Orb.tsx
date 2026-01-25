@@ -259,39 +259,35 @@ vec4 main(vec2 fragCoord) {
   centerFill *= fillOpacity;
   totalAlpha += centerFill;
 
-  // === COLOR GRADIENT ===
-  vec3 darkColor = vec3(0.55);   // Darker gray for depth
-  vec3 midColor = vec3(0.78);    // Medium gray
-  vec3 lightColor = vec3(0.95);  // Near white for highlights
+  // === JET BLACK COLOR SCHEME ===
+  vec3 jetBlack = vec3(0.02);    // True jet black
+  vec3 darkCharcoal = vec3(0.06); // Dark charcoal
+  vec3 charcoal = vec3(0.12);     // Charcoal for highlights
 
-  // Recording tint
-  vec3 recordingTint = vec3(0.96, 0.98, 1.0) * uIsRecording + vec3(1.0) * (1.0 - uIsRecording);
+  // Create dark grayscale from effects
+  float darkness = 0.3;
+  darkness += (1.0 - radius) * 0.15;            // Slightly lighter toward center
+  darkness += cells * 0.25;                      // Cells add subtle variation
+  darkness += cellEdgeGlow * 0.15;              // Cell edges glow subtly
+  darkness += (glow1 + glow2) * 0.08;           // Ring glow
+  darkness -= combinedRings * 0.1;              // Ring is darkest
+  darkness += uIntensity * 0.1;                 // Voice adds subtle brightness
+  darkness = clamp(darkness, 0.0, 1.0);
 
-  // Create grayscale from effects
-  float grayscale = 0.4;
-  grayscale += (1.0 - radius) * 0.25;           // Brighter toward center
-  grayscale += cells * 0.35;                     // Cells are brighter
-  grayscale += cellEdgeGlow * 0.2;              // Cell edges glow
-  grayscale += (glow1 + glow2) * 0.12;          // Ring glow
-  grayscale -= combinedRings * 0.08;            // Ring slightly darker
-  grayscale += uIntensity * 0.12;               // Voice brightens
-  grayscale = clamp(grayscale, 0.0, 1.0);
-
-  // Apply 3-color ramp
+  // Apply 3-color dark ramp
   vec3 color;
-  if (grayscale < 0.5) {
-    color = mix(darkColor, midColor, grayscale * 2.0);
+  if (darkness < 0.5) {
+    color = mix(jetBlack, darkCharcoal, darkness * 2.0);
   } else {
-    color = mix(midColor, lightColor, (grayscale - 0.5) * 2.0);
+    color = mix(darkCharcoal, charcoal, (darkness - 0.5) * 2.0);
   }
-  color *= recordingTint;
 
   // Subtle variation for organic feel
-  float brightnessVar = 0.92 + 0.08 * sin(angle * 2.0 + uTime * 0.5);
+  float brightnessVar = 0.95 + 0.05 * sin(angle * 2.0 + uTime * 0.5);
   color *= brightnessVar;
 
-  // Breathing brightness
-  float breatheBrightness = 1.0 + sin(uTime * 1.5) * 0.025 * idleFactor;
+  // Breathing - very subtle in dark mode
+  float breatheBrightness = 1.0 + sin(uTime * 1.5) * 0.015 * idleFactor;
   color *= breatheBrightness;
 
   totalAlpha = clamp(totalAlpha, 0.0, 1.0);
