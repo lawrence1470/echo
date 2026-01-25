@@ -22,6 +22,7 @@ import {
 } from '@/components/ScrubBar';
 import SaveSuccessAnimation from '@/components/SaveSuccessAnimation';
 import MicrophonePermissionPrompt from '@/components/MicrophonePermissionPrompt';
+import { TakeawayValidator, Takeaway } from '@/components/TakeawayValidator';
 import { useAudioRecording } from '@/hooks/useAudioRecording';
 import { useMicrophonePermission } from '@/hooks/useMicrophonePermission';
 import { useUserGoal } from '@/hooks/useUserGoal';
@@ -37,6 +38,11 @@ export default function RecordScreen() {
   const [isSaving, setIsSaving] = useState(false);
   const [showSuccess, setShowSuccess] = useState(false);
   const [savedStreak, setSavedStreak] = useState(0);
+
+  // Takeaway validation state
+  const [showValidator, setShowValidator] = useState(false);
+  const [takeaways, setTakeaways] = useState<Takeaway[]>([]);
+  const [pendingEntryId, setPendingEntryId] = useState<string | null>(null);
 
   // Microphone permission state
   const {
@@ -229,7 +235,7 @@ export default function RecordScreen() {
     }
   };
 
-  // Process entry: generate title and analyze sentiment in one call
+  // Process entry: generate title, analyze sentiment, and extract takeaways
   const processEntry = async (text: string, accessToken: string) => {
     try {
       const response = await fetch(`${SUPABASE_URL}/functions/v1/process-entry`, {
@@ -246,6 +252,7 @@ export default function RecordScreen() {
       return {
         title: data.title || 'Untitled Entry',
         sentiment: data.sentiment || { score: 0, label: 'neutral', emotions: [] },
+        takeaways: data.takeaways || [],
       };
     } catch (error) {
       console.log('⚠️ Process entry failed, using fallback:', error);
@@ -257,6 +264,7 @@ export default function RecordScreen() {
       return {
         title: 'Untitled Entry',
         sentiment: { score: 0, label: 'neutral', emotions: [] },
+        takeaways: [],
       };
     }
   };
@@ -277,13 +285,14 @@ export default function RecordScreen() {
 
     setIsSaving(true);
     try {
-      // Get title and sentiment in one API call
-      const { title, sentiment } = await processEntry(textToSave, session.access_token);
+      // Get title, sentiment, and takeaways in one API call
+      const { title, sentiment, takeaways: extractedTakeaways } = await processEntry(textToSave, session.access_token);
       console.log('📝 Generated title:', title);
       console.log('📊 Sentiment:', sentiment);
+      console.log('📋 Takeaways:', extractedTakeaways.length);
 
       // Save entry with title and sentiment data
-      const { error } = await supabase.from('diary_entries').insert({
+      const { data: insertedEntry, error } = await supabase.from('diary_entries').insert({
         user_id: session.user.id,
         transcription: textToSave,
         category: selectedCategory,
@@ -291,11 +300,13 @@ export default function RecordScreen() {
         sentiment_score: sentiment?.score ?? null,
         sentiment_label: sentiment?.label ?? null,
         sentiment_emotions: sentiment?.emotions ?? null,
-        sentiment_analysis_method: 'openai',
+        sentiment_analysis_method: 'grok',
         sentiment_analyzed_at: new Date().toISOString(),
-      });
+      }).select('id').single();
 
       if (error) throw error;
+
+      console.log('✅ Entry saved with ID:', insertedEntry.id);
 
       // Calculate streak after saving
       const streak = await calculateStreak(session.user.id);
@@ -319,9 +330,17 @@ export default function RecordScreen() {
           });
         });
 
-      // Show success animation
       setIsSaving(false);
-      setShowSuccess(true);
+
+      // If we have takeaways, show the validator for user confirmation
+      if (extractedTakeaways.length > 0) {
+        setTakeaways(extractedTakeaways);
+        setPendingEntryId(insertedEntry.id);
+        setShowValidator(true);
+      } else {
+        // No takeaways to validate, show success directly
+        setShowSuccess(true);
+      }
     } catch (error: any) {
       console.log('❌ Save error:', error);
       Sentry.captureException(error, {
@@ -332,6 +351,70 @@ export default function RecordScreen() {
       setIsSaving(false);
     }
   };
+
+  // Save validated takeaways to Mem0 and commitments table
+  const saveValidatedTakeaways = async () => {
+    if (!pendingEntryId) return;
+
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session) {
+      Alert.alert('Error', 'Not authenticated');
+      return;
+    }
+
+    setIsSaving(true);
+    try {
+      const response = await fetch(`${SUPABASE_URL}/functions/v1/save-validated-takeaways`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${session.access_token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          entry_id: pendingEntryId,
+          takeaways,
+        }),
+      });
+
+      const result = await response.json();
+      console.log('💾 Save validated takeaways result:', result);
+
+      if (!result.success) {
+        throw new Error(result.error || 'Failed to save takeaways');
+      }
+
+      console.log(`✅ Saved ${result.memories_saved} memories, ${result.commitments_saved} commitments`);
+
+      // Clear validator state and show success
+      setShowValidator(false);
+      setTakeaways([]);
+      setPendingEntryId(null);
+      setIsSaving(false);
+      setShowSuccess(true);
+    } catch (error: any) {
+      console.log('❌ Save takeaways error:', error);
+      Sentry.captureException(error, {
+        tags: { screen: 'record', action: 'save_takeaways' },
+        extra: { entryId: pendingEntryId, takeawayCount: takeaways.length },
+      });
+      Alert.alert('Error', error.message || 'Failed to save takeaways');
+      setIsSaving(false);
+    }
+  };
+
+  // Show takeaway validator screen
+  if (showValidator) {
+    return (
+      <SafeAreaView style={styles.container}>
+        <TakeawayValidator
+          takeaways={takeaways}
+          onTakeawaysChange={setTakeaways}
+          onSave={saveValidatedTakeaways}
+          isSaving={isSaving}
+        />
+      </SafeAreaView>
+    );
+  }
 
   // Show success animation fullscreen
   if (showSuccess) {
@@ -380,9 +463,9 @@ export default function RecordScreen() {
 
         {/* Main content area */}
         <View style={styles.contentArea}>
-          {/* Orb - always visible */}
-          <View style={styles.orbContainer} pointerEvents="none">
-            <Orb intensity={intensity} size={250} isRecording={isRecording} />
+          {/* Orb - always visible, interactive for drag/pull */}
+          <View style={styles.orbContainer} pointerEvents="box-none">
+            <Orb intensity={intensity} size={280} isRecording={isRecording} />
           </View>
 
           {/* Orb Response - shows transcribing/thinking states and follow-up questions */}

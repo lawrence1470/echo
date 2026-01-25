@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, StyleSheet } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import {
   Canvas,
   Shader,
@@ -7,7 +7,14 @@ import {
   Fill,
   useClock,
 } from '@shopify/react-native-skia';
-import { SharedValue, useDerivedValue, useSharedValue, useAnimatedReaction } from 'react-native-reanimated';
+import { GestureDetector, Gesture } from 'react-native-gesture-handler';
+import Animated, {
+  SharedValue,
+  useDerivedValue,
+  useSharedValue,
+  useAnimatedReaction,
+  withSpring,
+} from 'react-native-reanimated';
 
 // Custom hook that caps large time gaps to prevent animation jumps on app resume
 // When app goes to background, clock.value continues accumulating time.
@@ -40,12 +47,17 @@ function useSmoothClock() {
   return smoothTime;
 }
 
-// SKSL shader with organic cellular blobs
+// SKSL shader with organic cellular blobs and touch deformation
 const skslSource = Skia.RuntimeEffect.Make(`
 uniform float uTime;
 uniform float uIntensity;
 uniform float uIsRecording;
 uniform vec2 uResolution;
+
+// Touch interaction uniforms
+uniform vec2 uPullOffset;    // How far pulled from center (in pixels)
+uniform vec2 uTouchPos;      // Normalized touch position (0-1)
+uniform float uIsDragging;   // 1.0 when actively dragging
 
 const float PI = 3.14159265358979323846;
 
@@ -114,10 +126,49 @@ float calculateRing(vec2 uv, float baseRad, float thickness, float time, float a
   return smoothstep(thickness * 1.5, thickness * 0.2, dist);
 }
 
+// === TOUCH DEFORMATION FUNCTION ===
+vec2 applyTouchDeformation(vec2 uv, float time) {
+  vec2 result = uv;
+
+  // Normalize pull offset
+  vec2 pull = uPullOffset / uResolution;
+  float pullMag = length(pull);
+  float distFromCenter = length(uv);
+
+  // 1. Elastic stretch in pull direction
+  // Center moves most, edges move less (falloff)
+  float stretchFalloff = 1.0 - smoothstep(0.0, 0.7, distFromCenter);
+  result -= pull * stretchFalloff * 0.5 * uIsDragging;
+
+  // 2. Touch point bulge effect
+  if (uIsDragging > 0.1) {
+    vec2 touchUV = uTouchPos * 2.0 - 1.0;  // Convert to -1 to 1 range
+    touchUV.x *= uResolution.x / uResolution.y;  // Correct aspect
+    vec2 delta = result - touchUV;
+    float touchDist = length(delta);
+    // Gaussian bulge at touch point
+    float bulge = exp(-touchDist * touchDist * 6.0) * 0.12 * uIsDragging;
+    result += normalize(delta + 0.001) * bulge;
+  }
+
+  // 3. Wobble effect (spring oscillation on release)
+  // When not dragging, pullMag still has residual value during spring back
+  float wobbleActive = (1.0 - uIsDragging) * pullMag;
+  float wobblePhase = time * 15.0;
+  float wobbleDecay = exp(-pullMag * 3.0);
+  float wobble = sin(wobblePhase + distFromCenter * 12.0) * wobbleActive * 0.15 * wobbleDecay;
+  result += normalize(uv + 0.001) * wobble;
+
+  return result;
+}
+
 vec4 main(vec2 fragCoord) {
   vec2 uv = (fragCoord / uResolution) * 2.0 - 1.0;
   float aspect = uResolution.x / uResolution.y;
   uv.x *= aspect;
+
+  // Apply touch deformation to UV coordinates
+  uv = applyTouchDeformation(uv, uTime);
 
   float radius = length(uv);
   float angle = atan(uv.y, uv.x);
@@ -296,13 +347,27 @@ vec4 main(vec2 fragCoord) {
 }
 `)!;
 
+// Snappy spring configuration for responsive feel
+const SNAPPY_SPRING = {
+  damping: 20,
+  stiffness: 300,
+  mass: 1,
+};
+
 interface OrbProps {
   intensity?: SharedValue<number>;
   size?: number;
   isRecording?: boolean;
+  /** Enable drag interaction (default: true) */
+  interactive?: boolean;
 }
 
-export default function Orb({ intensity, size = 250, isRecording = false }: OrbProps) {
+export default function Orb({
+  intensity,
+  size = 250,
+  isRecording = false,
+  interactive = true,
+}: OrbProps) {
   // Use smooth clock that caps large time gaps (handles app resume gracefully)
   const smoothTime = useSmoothClock();
 
@@ -311,8 +376,71 @@ export default function Orb({ intensity, size = 250, isRecording = false }: OrbP
   const fallbackIntensity = useSharedValue(0);
   const safeIntensity = intensity ?? fallbackIntensity;
 
-  // Single useDerivedValue with worklet directive to avoid nested derived value crashes
-  // The 'worklet' directive ensures this runs on the UI thread safely
+  // === TOUCH INTERACTION STATE ===
+  // Touch state for shader deformation (stretch effect only, no position movement)
+  const touchX = useSharedValue(size / 2);
+  const touchY = useSharedValue(size / 2);
+  const pullX = useSharedValue(0);
+  const pullY = useSharedValue(0);
+  const isDragging = useSharedValue(0);
+
+  // Pan gesture for stretch deformation
+  const panGesture = Gesture.Pan()
+    .enabled(interactive)
+    .minDistance(0)
+    .minPointers(1)
+    .maxPointers(1)
+    .hitSlop({ left: 20, right: 20, top: 20, bottom: 20 })
+    .onStart((e) => {
+      'worklet';
+      isDragging.value = 1;
+      touchX.value = e.x;
+      touchY.value = e.y;
+    })
+    .onUpdate((e) => {
+      'worklet';
+      // Update touch position for bulge effect
+      touchX.value = e.x;
+      touchY.value = e.y;
+
+      // Track pull for shader stretch deformation
+      pullX.value = e.translationX;
+      pullY.value = e.translationY;
+    })
+    .onEnd((e) => {
+      'worklet';
+      // Smooth transition out of dragging state
+      isDragging.value = withSpring(0, { damping: 25, stiffness: 200 });
+
+      // Spring back stretch values (creates wobble effect on release)
+      pullX.value = withSpring(0, {
+        ...SNAPPY_SPRING,
+        velocity: e.velocityX * 0.05,
+      });
+      pullY.value = withSpring(0, {
+        ...SNAPPY_SPRING,
+        velocity: e.velocityY * 0.05,
+      });
+    });
+
+  // Tap gesture for immediate visual feedback (bulge at touch point)
+  const tapGesture = Gesture.Tap()
+    .enabled(interactive)
+    .onStart((e) => {
+      'worklet';
+      touchX.value = e.x;
+      touchY.value = e.y;
+      isDragging.value = 0.5; // Partial press effect
+    })
+    .onEnd(() => {
+      'worklet';
+      isDragging.value = withSpring(0, { damping: 25, stiffness: 200 });
+    });
+
+  // Combine gestures - tap and pan work together
+  const gesture = Gesture.Simultaneous(tapGesture, panGesture);
+
+  // Combined uniforms including touch data
   const uniforms = useDerivedValue(() => {
     'worklet';
     return {
@@ -320,24 +448,43 @@ export default function Orb({ intensity, size = 250, isRecording = false }: OrbP
       uIntensity: safeIntensity.value,
       uIsRecording: isRecording ? 1 : 0,
       uResolution: [size, size] as [number, number],
+      // Touch uniforms for shader deformation
+      uPullOffset: [pullX.value, pullY.value] as [number, number],
+      uTouchPos: [touchX.value / size, touchY.value / size] as [number, number],
+      uIsDragging: isDragging.value,
     };
-  }, [smoothTime, safeIntensity, isRecording, size]);
+  });
 
   return (
-    <View style={[styles.container, { width: size, height: size }]}>
-      <Canvas style={{ width: size, height: size }}>
-        <Fill>
-          <Shader source={skslSource} uniforms={uniforms} />
-        </Fill>
-      </Canvas>
+    <View style={[styles.wrapper, { width: size, height: size }]}>
+      <View style={[styles.container, { width: size, height: size }]}>
+        <Canvas style={{ width: size, height: size }}>
+          <Fill>
+            <Shader source={skslSource} uniforms={uniforms} />
+          </Fill>
+        </Canvas>
+      </View>
+      {/* Touch overlay - sits on top of canvas to receive all gestures */}
+      <GestureDetector gesture={gesture}>
+        <Animated.View style={[styles.touchOverlay, { width: size, height: size }]} />
+      </GestureDetector>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  wrapper: {
+    position: 'relative',
+  },
   container: {
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'visible',
+  },
+  touchOverlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    backgroundColor: 'transparent',
   },
 });
