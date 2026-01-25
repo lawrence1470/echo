@@ -35,6 +35,20 @@ serve(async (req) => {
       SUPABASE_SERVICE_ROLE_KEY!
     );
 
+    // Rate limiting: max 5 OTP requests per email per hour
+    const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+    const { count, error: countError } = await supabase
+      .from('otp_codes')
+      .select('*', { count: 'exact', head: true })
+      .eq('email', email)
+      .gte('created_at', oneHourAgo);
+
+    if (countError) {
+      console.error('Rate limit check failed:', countError);
+    } else if (count !== null && count >= 5) {
+      return errorResponse('Too many requests. Please try again later.', 429);
+    }
+
     // Generate OTP and expiration (10 minutes)
     const code = generateOTP();
     const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
