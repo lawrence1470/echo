@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, View, StyleProp, TextStyle, ViewStyle } from 'react-native';
 import {
   Canvas,
   Text as SkiaText,
@@ -27,6 +27,8 @@ interface ShimmeringTextProps {
   shimmerColor?: string;
   /** Duration of one shimmer cycle in ms */
   duration?: number;
+  /** Container style (supports fontSize, color, marginBottom etc.) */
+  style?: StyleProp<TextStyle>;
 }
 
 /**
@@ -35,11 +37,29 @@ interface ShimmeringTextProps {
  */
 export default function ShimmeringText({
   text,
-  fontSize = 16,
-  color = Colors.gray[600],
+  fontSize: fontSizeProp = 16,
+  color: colorProp = Colors.gray[600],
   shimmerColor = '#FFFFFF',
   duration = 1200,
+  style,
 }: ShimmeringTextProps) {
+  // Extract fontSize and color from style if provided
+  const flatStyle = StyleSheet.flatten(style) as TextStyle | undefined;
+  const fontSize = flatStyle?.fontSize ?? fontSizeProp;
+  const color = (flatStyle?.color as string) ?? colorProp;
+  // Extract container-specific styles (margin, padding, etc.)
+  const containerStyle: ViewStyle = {
+    marginTop: flatStyle?.marginTop,
+    marginBottom: flatStyle?.marginBottom,
+    marginLeft: flatStyle?.marginLeft,
+    marginRight: flatStyle?.marginRight,
+    margin: flatStyle?.margin,
+    padding: flatStyle?.padding,
+    paddingTop: flatStyle?.paddingTop,
+    paddingBottom: flatStyle?.paddingBottom,
+    paddingLeft: flatStyle?.paddingLeft,
+    paddingRight: flatStyle?.paddingRight,
+  };
   const font = useFont(
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     require('@expo-google-fonts/space-grotesk/400Regular/SpaceGrotesk_400Regular.ttf'),
@@ -69,34 +89,48 @@ export default function ShimmeringText({
   const textX = 20;
   const textY = fontSize + 2;
 
+  // Store props as shared values to avoid useDerivedValue issues
+  const colorValue = useSharedValue(color);
+  const shimmerColorValue = useSharedValue(shimmerColor);
+  const canvasWidthValue = useSharedValue(canvasWidth);
+
+  // Update shared values when props/computed values change
+  useEffect(() => {
+    colorValue.value = color;
+    shimmerColorValue.value = shimmerColor;
+    canvasWidthValue.value = canvasWidth;
+  }, [color, shimmerColor, canvasWidth]);
+
   // Animated gradient colors that create the shimmer sweep
   const gradientColors = useDerivedValue(() => {
     'worklet';
-    return [color, shimmerColor, color];
-  }, [color, shimmerColor]);
+    return [colorValue.value, shimmerColorValue.value, colorValue.value];
+  });
 
   // Gradient positions that animate across the text
   const gradientStart = useDerivedValue(() => {
     'worklet';
+    const width = canvasWidthValue.value;
     // Move gradient from left to right across the canvas
-    const totalDistance = canvasWidth * 2;
-    const x = -canvasWidth + progress.value * totalDistance;
+    const totalDistance = width * 2;
+    const x = -width + progress.value * totalDistance;
     return vec(x, 0);
-  }, [progress, canvasWidth]);
+  });
 
   const gradientEnd = useDerivedValue(() => {
     'worklet';
-    const totalDistance = canvasWidth * 2;
-    const x = -canvasWidth + progress.value * totalDistance + canvasWidth;
+    const width = canvasWidthValue.value;
+    const totalDistance = width * 2;
+    const x = -width + progress.value * totalDistance + width;
     return vec(x, 0);
-  }, [progress, canvasWidth]);
+  });
 
   if (!font) {
     return null;
   }
 
   return (
-    <View style={[styles.container, { width: canvasWidth, height: canvasHeight }]}>
+    <View style={[styles.container, { width: canvasWidth, height: canvasHeight }, containerStyle]}>
       <Canvas style={{ width: canvasWidth, height: canvasHeight }}>
         <SkiaText
           x={textX}
