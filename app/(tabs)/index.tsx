@@ -199,6 +199,9 @@ interface TimeFilterHeaderProps {
   onPeriodSelect: (index: number) => void;
 }
 
+const SEGMENT_WIDTH = 70;
+const SEGMENT_PADDING = 3;
+
 function TimeFilterHeader({
   filter,
   onFilterChange,
@@ -208,9 +211,26 @@ function TimeFilterHeader({
 }: TimeFilterHeaderProps) {
   const periodScrollRef = useRef<ScrollView>(null);
 
-  const toggleFilter = useCallback(() => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    onFilterChange(filter === 'week' ? 'month' : 'week');
+  // Animated position for the sliding indicator
+  const indicatorPosition = useSharedValue(filter === 'week' ? 0 : 1);
+
+  // Update animation when filter changes
+  useEffect(() => {
+    indicatorPosition.value = withSpring(filter === 'week' ? 0 : 1, {
+      damping: 20,
+      stiffness: 300,
+    });
+  }, [filter]);
+
+  const indicatorStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: indicatorPosition.value * SEGMENT_WIDTH }],
+  }));
+
+  const handleFilterSelect = useCallback((newFilter: TimeFilter) => {
+    if (newFilter !== filter) {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      onFilterChange(newFilter);
+    }
   }, [filter, onFilterChange]);
 
   const handlePeriodSelect = useCallback((index: number) => {
@@ -218,20 +238,47 @@ function TimeFilterHeader({
     onPeriodSelect(index);
   }, [onPeriodSelect]);
 
+  // Animated text colors
+  const weekTextStyle = useAnimatedStyle(() => ({
+    color: interpolate(
+      indicatorPosition.value,
+      [0, 1],
+      [1, 0]
+    ) === 1 ? Colors.gray[800] : Colors.gray[500],
+  }));
+
+  const monthTextStyle = useAnimatedStyle(() => ({
+    color: interpolate(
+      indicatorPosition.value,
+      [0, 1],
+      [0, 1]
+    ) === 1 ? Colors.gray[800] : Colors.gray[500],
+  }));
+
   return (
     <View style={styles.filterContainer}>
-      {/* Filter toggle */}
-      <TouchableOpacity
-        onPress={toggleFilter}
-        style={styles.filterToggle}
-        activeOpacity={0.7}
-        hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-      >
-        <Text style={styles.filterToggleText}>
-          {filter === 'week' ? 'Weekly' : 'Monthly'}
-        </Text>
-        <Ionicons name="chevron-down" size={14} color={Brand.text} />
-      </TouchableOpacity>
+      {/* Segmented control for Week/Month */}
+      <View style={styles.segmentedControl}>
+        {/* Sliding indicator */}
+        <Animated.View style={[styles.segmentIndicator, indicatorStyle]} />
+
+        <Pressable
+          onPress={() => handleFilterSelect('week')}
+          style={styles.segmentButton}
+        >
+          <Animated.Text style={[styles.segmentButtonText, weekTextStyle]}>
+            Week
+          </Animated.Text>
+        </Pressable>
+        <Pressable
+          onPress={() => handleFilterSelect('month')}
+          style={styles.segmentButton}
+        >
+          <Animated.Text style={[styles.segmentButtonText, monthTextStyle]}>
+            Month
+          </Animated.Text>
+        </Pressable>
+      </View>
 
       {/* Period tabs */}
       <View style={styles.periodsWrapper}>
@@ -367,10 +414,14 @@ function InsightSummary({
   }, [fetchInsight]);
 
   return (
-    <View style={styles.insightContainer}>
+    <View style={styles.insightCard}>
+      <View style={styles.insightHeader}>
+        <Ionicons name="sparkles" size={14} color={Brand.textMuted} />
+        <Text style={styles.insightLabel}>Reflection</Text>
+      </View>
       {loading ? (
         <ShimmeringText
-          text="Loading your reflection..."
+          text="Generating your reflection..."
           fontSize={14}
           color={Brand.textMuted}
           shimmerColor={Brand.text}
@@ -580,7 +631,8 @@ export default function EntriesScreen() {
 
   const scrollY = useSharedValue(0);
   const lastScrollY = useSharedValue(0);
-  const orbIntensity = useMemo(() => makeMutable(0), []);
+  const orbIntensity = useMemo(() => makeMutable(0.15), []); // Base intensity for ambient animation
+  const entryPulse = useSharedValue(0); // Pulse effect when switching entries
 
   // Trigger haptic on JS thread
   const triggerHaptic = useCallback(() => {
@@ -598,17 +650,25 @@ export default function EntriesScreen() {
     }
   }, [filteredEntries]);
 
-  // Haptic feedback and year update when active item changes
+  // Haptic feedback, year update, and orb pulse when active item changes
   useAnimatedReaction(
     () => Math.round(scrollY.value / ITEM_TOTAL),
     (current, previous) => {
       if (current !== previous && current >= 0) {
         runOnJS(triggerHaptic)();
         runOnJS(updateYear)(current);
+        // Pulse the orb when switching entries
+        entryPulse.value = 0.5;
+        entryPulse.value = withTiming(0, {
+          duration: 500,
+          easing: Easing.out(Easing.cubic),
+        });
       }
     },
     [updateYear]
   );
+
+  const BASE_INTENSITY = 0.15; // Ambient breathing intensity
 
   const scrollHandler = useAnimatedScrollHandler({
     onScroll: (event) => {
@@ -617,7 +677,10 @@ export default function EntriesScreen() {
 
       // Map velocity to intensity (0-1 range)
       // Higher velocity = more intense orb animation
-      const targetIntensity = Math.min(velocity / 15, 1);
+      const scrollIntensity = Math.min(velocity / 15, 1);
+
+      // Combine base + scroll + entry pulse for total intensity
+      const targetIntensity = Math.min(BASE_INTENSITY + scrollIntensity + entryPulse.value, 1);
 
       // Smooth transition to target intensity
       orbIntensity.value = withTiming(targetIntensity, {
@@ -629,15 +692,15 @@ export default function EntriesScreen() {
       lastScrollY.value = currentY;
     },
     onEndDrag: () => {
-      // Smooth fade out when scroll ends
-      orbIntensity.value = withTiming(0, {
+      // Fade back to base intensity when scroll ends
+      orbIntensity.value = withTiming(BASE_INTENSITY + entryPulse.value, {
         duration: 400,
         easing: Easing.out(Easing.cubic),
       });
     },
     onMomentumEnd: () => {
-      // Smooth fade out after momentum
-      orbIntensity.value = withTiming(0, {
+      // Fade back to base intensity after momentum
+      orbIntensity.value = withTiming(BASE_INTENSITY, {
         duration: 600,
         easing: Easing.out(Easing.cubic),
       });
@@ -692,10 +755,16 @@ export default function EntriesScreen() {
   // Get the currently selected period for InsightSummary
   const selectedPeriod = periods[selectedPeriodIndex];
 
-  // Dynamic padding: top positions first item at slot, bottom allows last item to reach center
+  // Dynamic padding: bottom padding allows last item to snap to center position
+  // We need exactly enough space so the last item can be at scrollY = (n-1) * ITEM_TOTAL
+  // Calculate based on visible area below the slot position
+  const visibleAreaBelowSlot = SCREEN_HEIGHT - SLOT_POSITION - ITEM_HEIGHT;
   const contentPadding = {
     paddingTop: SCREEN_HEIGHT * 0.02,
-    paddingBottom: SCREEN_HEIGHT * 0.5,
+    // Only add padding if we have entries, and limit to what's needed for centering
+    paddingBottom: filteredEntries.length > 0
+      ? Math.max(visibleAreaBelowSlot - ITEM_MARGIN, ITEM_TOTAL)
+      : Spacing.xl,
   };
 
   return (
@@ -704,15 +773,25 @@ export default function EntriesScreen() {
         <View style={styles.headerTop}>
           <View style={styles.headerLeft}>
             <Text style={styles.title}>Entries</Text>
-            <View style={styles.yearContainer}>
-              {currentYear && (
+            {currentYear && (
+              <View style={styles.yearContainer}>
                 <YearIndicator year={currentYear} />
-              )}
+              </View>
+            )}
+          </View>
+          {/* Orb button - tappable with proper touch target */}
+          <TouchableOpacity
+            onPress={() => {
+              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              router.push('/settings');
+            }}
+            activeOpacity={0.8}
+            style={styles.headerOrbButton}
+          >
+            <View style={styles.headerOrbContainer}>
+              <Orb size={48} intensity={orbIntensity} />
             </View>
-          </View>
-          <View style={styles.headerOrbContainer}>
-            <Orb size={64} intensity={orbIntensity} />
-          </View>
+          </TouchableOpacity>
         </View>
         {/* Time filter in header */}
         {entries.length > 0 && (
@@ -746,8 +825,16 @@ export default function EntriesScreen() {
           </Text>
         </View>
       ) : (
-        <>
-          {/* Dynamic insight summary */}
+        <Animated.ScrollView
+          style={styles.scrollView}
+          contentContainerStyle={[styles.scrollContent, contentPadding]}
+          onScroll={scrollHandler}
+          scrollEventThrottle={16}
+          showsVerticalScrollIndicator={false}
+          snapToInterval={ITEM_TOTAL}
+          decelerationRate="fast"
+        >
+          {/* Insight card at top of list */}
           {selectedPeriod && (
             <InsightSummary
               periodStart={selectedPeriod.start}
@@ -758,15 +845,6 @@ export default function EntriesScreen() {
               onCacheUpdate={handleInsightCacheUpdate}
             />
           )}
-          <Animated.ScrollView
-          style={styles.scrollView}
-          contentContainerStyle={[styles.scrollContent, contentPadding]}
-          onScroll={scrollHandler}
-          scrollEventThrottle={16}
-          showsVerticalScrollIndicator={false}
-          snapToInterval={ITEM_TOTAL}
-          decelerationRate="fast"
-        >
           {filteredEntries.map((entry, index) => (
             <View key={entry.id} style={styles.itemWrapper}>
               <EntryCard
@@ -778,7 +856,6 @@ export default function EntriesScreen() {
             </View>
           ))}
         </Animated.ScrollView>
-        </>
       )}
     </SafeAreaView>
   );
@@ -795,13 +872,13 @@ const styles = StyleSheet.create({
   },
   header: {
     paddingHorizontal: Spacing.lg,
-    paddingTop: Spacing.md,
+    paddingTop: Spacing.sm,
     paddingBottom: Spacing.sm,
     zIndex: 10,
   },
   headerTop: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     justifyContent: 'space-between',
   },
   headerLeft: {
@@ -809,54 +886,91 @@ const styles = StyleSheet.create({
   },
   title: {
     fontFamily: Typography.header.bold,
-    fontSize: Typography.size['2xl'],
-    color: Colors.gray[900], // anti-flash-white for emphasis
+    fontSize: 28,
+    color: Colors.gray[900],
+    letterSpacing: -0.5,
   },
   yearContainer: {
-    height: 32,
-    overflow: 'hidden',
-    marginTop: Spacing.xs,
+    marginTop: 2,
   },
   year: {
-    fontFamily: Typography.family.bold,
-    fontSize: Typography.size.xl,
-    color: Brand.text,
+    fontFamily: Typography.family.semibold,
+    fontSize: Typography.size.lg,
+    color: Brand.textMuted,
   },
-  headerOrbContainer: {
-    width: 64,
-    height: 64,
+  headerOrbButton: {
+    // 44x44pt minimum touch target (Apple HIG)
+    minWidth: 56,
+    minHeight: 56,
     alignItems: 'center',
     justifyContent: 'center',
+    marginTop: -4,
+    marginRight: -4,
+  },
+  headerOrbContainer: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: Colors.gray[100],
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: Colors.gray[200],
   },
   filterContainer: {
-    marginTop: Spacing.sm,
+    marginTop: Spacing.md,
   },
-  filterToggle: {
+  segmentedControl: {
     flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
+    alignSelf: 'flex-start',
+    backgroundColor: Colors.gray[200],
+    borderRadius: BorderRadius.md,
+    padding: SEGMENT_PADDING,
     marginBottom: Spacing.sm,
+    position: 'relative',
   },
-  filterToggleText: {
+  segmentIndicator: {
+    position: 'absolute',
+    top: SEGMENT_PADDING,
+    left: SEGMENT_PADDING,
+    width: SEGMENT_WIDTH,
+    height: 32,
+    backgroundColor: Colors.gray[50],
+    borderRadius: BorderRadius.sm,
+    shadowColor: Colors.black,
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.1,
+    shadowRadius: 2,
+    elevation: 2,
+  },
+  segmentButton: {
+    width: SEGMENT_WIDTH,
+    height: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 1,
+  },
+  segmentButtonText: {
     fontFamily: Typography.family.medium,
     fontSize: Typography.size.sm,
-    color: Brand.text,
   },
   periodsWrapper: {
     marginHorizontal: -Spacing.lg,
   },
   periodsContainer: {
     flexDirection: 'row',
-    gap: Spacing.sm,
+    gap: Spacing.xs,
     paddingHorizontal: Spacing.lg,
   },
   periodTab: {
     paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.xs,
-    borderRadius: BorderRadius.md,
+    paddingVertical: Spacing.sm,
+    borderRadius: BorderRadius.full,
+    minHeight: 36,
+    justifyContent: 'center',
   },
   periodTabActive: {
-    backgroundColor: Brand.card,
+    backgroundColor: Brand.accent,
   },
   periodTabText: {
     fontFamily: Typography.family.medium,
@@ -865,17 +979,31 @@ const styles = StyleSheet.create({
     letterSpacing: 0.3,
   },
   periodTabTextActive: {
-    color: Brand.text,
+    color: Colors.gray[50],
   },
-  insightContainer: {
-    paddingHorizontal: Spacing.xl,
-    paddingVertical: Spacing.sm,
+  insightCard: {
+    backgroundColor: Brand.card,
+    borderRadius: BorderRadius.lg,
+    padding: Spacing.md,
+    marginBottom: Spacing.md,
+  },
+  insightHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: Spacing.xs,
+  },
+  insightLabel: {
+    fontFamily: Typography.family.medium,
+    fontSize: Typography.size.xs,
+    color: Brand.textMuted,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
   },
   insightText: {
-    textAlign: 'center',
     fontFamily: Typography.family.regular,
     fontSize: Typography.size.sm,
-    color: Brand.textMuted,
+    color: Brand.textSecondary,
     lineHeight: 20,
   },
   scrollView: {
