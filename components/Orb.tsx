@@ -130,129 +130,166 @@ vec4 main(vec2 fragCoord) {
   float cellField = 0.0;
   float fragmentField = 0.0;  // Separate field for small breakaway pieces
 
-  // Voice reactivity - SIZE and GLOW only, NOT speed (prevents spazzing)
-  float sizeBoost = 1.0 + uIntensity * 0.5;
+  // === ERRATIC RECORDING BEHAVIOR ===
+  // Voice affects AMPLITUDE and DISPLACEMENT, NOT time/speed (avoids frame jumping)
+  float voiceChaos = uIsRecording * pow(uIntensity, 1.3);  // Exponential chaos for loud sounds
+
+  // Amplitude multipliers (smooth, bounded changes)
+  float voiceAmplitude = 1.0 + voiceChaos * 0.6;  // How far cells move
+  float voicePulseDepth = 1.0 + voiceChaos * 0.8;  // How much cells pulse in size
+
+  // High-frequency ADDITIVE jitter (not time-multiplicative)
+  float jitterStrength = voiceChaos * 0.15;  // Jitter magnitude scales with voice
+  float jitterX = noise(vec2(uTime * 18.0, 0.0)) * jitterStrength;
+  float jitterY = noise(vec2(uTime * 18.0, 100.0)) * jitterStrength;
+  vec2 voiceJitterOffset = vec2(jitterX, jitterY);
+
+  // Fragment-specific stronger jitter
+  float fragJitterStrength = voiceChaos * 0.25;
+  vec2 fragJitter = vec2(
+    noise(vec2(uTime * 22.0, 200.0)) * fragJitterStrength,
+    noise(vec2(uTime * 22.0, 300.0)) * fragJitterStrength
+  );
+
+  // Voice reactivity - size, spread, glow
+  float sizeBoost = 1.0 + uIntensity * 0.6;
   // State-modified spread: normal for recording, contract for thinking, expand for complete
-  float spreadBoost = 1.0 + uIntensity * 0.3;
+  float spreadBoost = 1.0 + uIntensity * 0.4;
   spreadBoost *= thinkingConverge;  // Converge during thinking
   spreadBoost *= 1.0 + completeFactor * 0.15;  // Expand when complete
-  float glowBoost = 1.0 + uIntensity * 0.4;
+  float glowBoost = 1.0 + uIntensity * 0.5;
   glowBoost *= completeBrightness;  // Brighter when complete
 
-  // Breakaway factor - cells separate more during certain phases
+  // Breakaway factor - cells separate more during recording and certain phases
   float breakawayPhase = sin(uTime * 0.15) * 0.5 + 0.5;  // 0-1 oscillation
-  float breakawayStrength = 0.3 + breakawayPhase * 0.4;  // How far pieces drift
+  float breakawayStrength = 0.3 + breakawayPhase * 0.4;
+  breakawayStrength += voiceChaos * 0.8;  // More separation when loud
 
   // === MAIN CELLS (5 larger bodies) ===
+  // Base motion uses CONSTANT time multipliers (smooth, no jumps)
+  // Voice affects AMPLITUDE and adds JITTER displacement
 
-  // Cell 1 - Large central mass
-  float pulse1 = 1.0 + sin(uTime * 0.8) * 0.15;
+  // Cell 1 - Large central mass (most affected by jitter)
+  float pulse1 = 1.0 + sin(uTime * 0.8) * 0.15 * voicePulseDepth;
   vec2 pos1 = vec2(
-    sin(uTime * 0.12) * 0.12 * spreadBoost,
-    cos(uTime * 0.1) * 0.1 * spreadBoost
-  );
+    sin(uTime * 0.12) * 0.12 * spreadBoost * voiceAmplitude,
+    cos(uTime * 0.1) * 0.1 * spreadBoost * voiceAmplitude
+  ) + voiceJitterOffset * 1.2;
   cellField += metaball(uv, pos1, 0.09 * pulse1 * sizeBoost, 1.8);
 
   // Cell 2 - Medium orbiter with stretch
-  float pulse2 = 1.0 + sin(uTime * 1.1 + 1.0) * 0.12;
-  float stretch2 = 1.0 + sin(uTime * 0.4) * 0.3;  // Stretches before breaking
+  float pulse2 = 1.0 + sin(uTime * 1.1 + 1.0) * 0.12 * voicePulseDepth;
+  float stretch2 = 1.0 + sin(uTime * 0.4) * (0.3 + voiceChaos * 0.4);
   vec2 pos2 = vec2(
-    cos(uTime * 0.15 + 0.5) * 0.2 * spreadBoost * stretch2,
-    sin(uTime * 0.13 + 0.5) * 0.16 * spreadBoost
-  );
+    cos(uTime * 0.15 + 0.5) * 0.2 * spreadBoost * stretch2 * voiceAmplitude,
+    sin(uTime * 0.13 + 0.5) * 0.16 * spreadBoost * voiceAmplitude
+  ) + voiceJitterOffset * 0.8;
   cellField += metaball(uv, pos2, 0.07 * pulse2 * sizeBoost, 2.0);
 
-  // Cell 3 - Wanderer that periodically separates
-  float pulse3 = 1.0 + sin(uTime * 1.4 + 2.0) * 0.1;
-  float separate3 = smoothstep(0.3, 0.7, sin(uTime * 0.2 + 1.0));  // Separation cycle
+  // Cell 3 - Wanderer that separates more during loud sounds
+  float pulse3 = 1.0 + sin(uTime * 1.4 + 2.0) * 0.1 * voicePulseDepth;
+  float separate3 = smoothstep(0.3, 0.7, sin(uTime * 0.2 + 1.0));
+  separate3 += voiceChaos * 0.5;  // More separation when loud (amplitude-based)
   vec2 pos3 = vec2(
-    sin(uTime * 0.18 + 2.0) * (0.18 + separate3 * 0.12) * spreadBoost,
-    cos(uTime * 0.16 + 1.5) * (0.15 + separate3 * 0.1) * spreadBoost
-  );
+    sin(uTime * 0.18 + 2.0) * (0.18 + separate3 * 0.12) * spreadBoost * voiceAmplitude,
+    cos(uTime * 0.16 + 1.5) * (0.15 + separate3 * 0.1) * spreadBoost * voiceAmplitude
+  ) + voiceJitterOffset * 1.0;
   cellField += metaball(uv, pos3, 0.055 * pulse3 * sizeBoost, 2.2);
 
   // Cell 4 - Figure-8 dancer
-  float pulse4 = 1.0 + sin(uTime * 0.9 + 3.0) * 0.13;
+  float pulse4 = 1.0 + sin(uTime * 0.9 + 3.0) * 0.13 * voicePulseDepth;
   vec2 pos4 = vec2(
-    sin(uTime * 0.14) * cos(uTime * 0.07) * 0.24 * spreadBoost,
-    cos(uTime * 0.11) * 0.14 * spreadBoost
-  );
+    sin(uTime * 0.14) * cos(uTime * 0.07) * 0.24 * spreadBoost * voiceAmplitude,
+    cos(uTime * 0.11) * 0.14 * spreadBoost * voiceAmplitude
+  ) + voiceJitterOffset * 0.6;
   cellField += metaball(uv, pos4, 0.06 * pulse4 * sizeBoost, 2.1);
 
-  // Cell 5 - Slow breather
-  float pulse5 = 1.0 + sin(uTime * 0.6 + 5.0) * 0.18;
+  // Cell 5 - Calm mover with voice-reactive amplitude
+  float pulse5 = 1.0 + sin(uTime * 0.6 + 5.0) * 0.18 * voicePulseDepth;
   vec2 pos5 = vec2(
-    cos(uTime * 0.08 + 4.0) * 0.14 * spreadBoost,
-    sin(uTime * 0.09 + 3.5) * 0.18 * spreadBoost
-  );
+    cos(uTime * 0.08 + 4.0) * 0.14 * spreadBoost * voiceAmplitude,
+    sin(uTime * 0.09 + 3.5) * 0.18 * spreadBoost * voiceAmplitude
+  ) + voiceJitterOffset * 0.9;
   cellField += metaball(uv, pos5, 0.065 * pulse5 * sizeBoost, 1.9);
 
-  // === BREAKAWAY FRAGMENTS (7 small pieces that drift away and return) ===
+  // === BREAKAWAY FRAGMENTS (7 small pieces) ===
+  // Fragments use AMPLITUDE scaling and ADDITIVE jitter (no time multipliers)
+  // Voice makes them spread further and jitter more, not move faster
+
+  // Fragment amplitude multiplier (stronger than cells)
+  float fragAmplitude = voiceAmplitude * (1.0 + voiceChaos * 0.5);
 
   // Fragment 1 - Pinches off from Cell 2
   float detach1 = smoothstep(0.4, 0.8, sin(uTime * 0.25));
+  detach1 += voiceChaos * 0.6;  // Voice increases detachment distance
   vec2 fragPos1 = pos2 + vec2(
-    cos(uTime * 0.3 + 1.0) * 0.08 * (1.0 + detach1 * breakawayStrength),
-    sin(uTime * 0.35 + 0.5) * 0.06 * (1.0 + detach1 * breakawayStrength)
-  );
+    cos(uTime * 0.3 + 1.0) * 0.08 * (1.0 + detach1 * breakawayStrength) * fragAmplitude,
+    sin(uTime * 0.35 + 0.5) * 0.06 * (1.0 + detach1 * breakawayStrength) * fragAmplitude
+  ) + fragJitter * 1.0;
   float fragSize1 = 0.025 * (0.8 + detach1 * 0.4) * sizeBoost;
   fragmentField += metaball(uv, fragPos1, fragSize1, 2.5);
 
   // Fragment 2 - Orbits then escapes
   float detach2 = smoothstep(0.5, 0.9, sin(uTime * 0.18 + 2.0));
-  float orbitRadius2 = 0.22 + detach2 * 0.15 * breakawayStrength;
+  float orbitRadius2 = 0.22 + detach2 * 0.15 * breakawayStrength + voiceChaos * 0.12;
   vec2 fragPos2 = vec2(
-    cos(uTime * 0.4 + 2.5) * orbitRadius2 * spreadBoost,
-    sin(uTime * 0.45 + 2.0) * orbitRadius2 * 0.8 * spreadBoost
-  );
+    cos(uTime * 0.4 + 2.5) * orbitRadius2 * spreadBoost * fragAmplitude,
+    sin(uTime * 0.45 + 2.0) * orbitRadius2 * 0.8 * spreadBoost * fragAmplitude
+  ) + fragJitter * 1.2;
   fragmentField += metaball(uv, fragPos2, 0.022 * sizeBoost, 2.8);
 
-  // Fragment 3 - Tiny fast mover
+  // Fragment 3 - Fast mover with voice-reactive reach
   float detach3 = smoothstep(0.3, 0.7, sin(uTime * 0.3 + 1.5));
+  float reach3 = 1.0 + voiceChaos * 0.4;  // Voice extends reach, not speed
   vec2 fragPos3 = vec2(
-    sin(uTime * 0.5 + 3.0) * (0.15 + detach3 * 0.2) * spreadBoost,
-    cos(uTime * 0.55 + 2.5) * (0.12 + detach3 * 0.18) * spreadBoost
-  );
+    sin(uTime * 0.5 + 3.0) * (0.15 + detach3 * 0.2) * spreadBoost * fragAmplitude * reach3,
+    cos(uTime * 0.55 + 2.5) * (0.12 + detach3 * 0.18) * spreadBoost * fragAmplitude * reach3
+  ) + fragJitter * 1.5;
   fragmentField += metaball(uv, fragPos3, 0.018 * sizeBoost, 3.0);
 
-  // Fragment 4 - Drifts outward slowly
-  float drift4 = sin(uTime * 0.12) * 0.5 + 0.5;
+  // Fragment 4 - Drifts outward
+  float drift4 = sin(uTime * 0.12) * 0.5 + 0.5 + voiceChaos * 0.35;
   vec2 fragPos4 = vec2(
-    cos(uTime * 0.2 + 4.0) * (0.25 + drift4 * 0.12) * spreadBoost,
-    sin(uTime * 0.18 + 3.5) * (0.2 + drift4 * 0.1) * spreadBoost
-  );
+    cos(uTime * 0.2 + 4.0) * (0.25 + drift4 * 0.12) * spreadBoost * fragAmplitude,
+    sin(uTime * 0.18 + 3.5) * (0.2 + drift4 * 0.1) * spreadBoost * fragAmplitude
+  ) + fragJitter;
   fragmentField += metaball(uv, fragPos4, 0.02 * sizeBoost, 2.6);
 
   // Fragment 5 - Splits from Cell 1
   float split5 = smoothstep(0.2, 0.6, sin(uTime * 0.22 + 0.5));
+  split5 += voiceChaos * 0.55;  // Voice increases split distance
   vec2 fragPos5 = pos1 + vec2(
-    sin(uTime * 0.35) * 0.1 * (1.0 + split5 * breakawayStrength * 1.5),
-    cos(uTime * 0.28) * 0.08 * (1.0 + split5 * breakawayStrength * 1.5)
-  );
+    sin(uTime * 0.35) * 0.1 * (1.0 + split5 * breakawayStrength * 1.5) * fragAmplitude,
+    cos(uTime * 0.28) * 0.08 * (1.0 + split5 * breakawayStrength * 1.5) * fragAmplitude
+  ) + fragJitter * 0.8;
   fragmentField += metaball(uv, fragPos5, 0.024 * (0.7 + split5 * 0.5) * sizeBoost, 2.4);
 
-  // Fragment 6 - Chaotic wanderer
+  // Fragment 6 - Wanderer with voice-reactive amplitude
+  float wanderAmplitude6 = 1.0 + voiceChaos * 0.8;  // Voice increases wander range
   vec2 fragPos6 = vec2(
-    sin(uTime * 0.42 + 5.0) * cos(uTime * 0.15) * 0.28 * spreadBoost,
-    cos(uTime * 0.38 + 4.5) * sin(uTime * 0.2) * 0.22 * spreadBoost
-  );
+    sin(uTime * 0.42 + 5.0) * cos(uTime * 0.15) * 0.28 * spreadBoost * fragAmplitude * wanderAmplitude6,
+    cos(uTime * 0.38 + 4.5) * sin(uTime * 0.2) * 0.22 * spreadBoost * fragAmplitude * wanderAmplitude6
+  ) + fragJitter * 1.8;
   fragmentField += metaball(uv, fragPos6, 0.016 * sizeBoost, 3.2);
 
-  // Fragment 7 - Hovers at edge
-  float hover7 = sin(uTime * 0.8) * 0.03;
+  // Fragment 7 - Edge hover with voice-reactive vibration
+  float hover7 = sin(uTime * 0.8) * 0.03 + voiceChaos * 0.06;  // Voice increases hover amplitude
   vec2 fragPos7 = vec2(
-    cos(uTime * 0.1 + 6.0) * (0.32 + hover7) * spreadBoost,
-    sin(uTime * 0.12 + 5.5) * (0.28 + hover7) * spreadBoost
-  );
+    cos(uTime * 0.1 + 6.0) * (0.32 + hover7) * spreadBoost * fragAmplitude,
+    sin(uTime * 0.12 + 5.5) * (0.28 + hover7) * spreadBoost * fragAmplitude
+  ) + fragJitter * 1.3;
   fragmentField += metaball(uv, fragPos7, 0.015 * sizeBoost, 3.5);
 
   // === COMBINE FIELDS WITH DIFFERENT THRESHOLDS ===
-  // Main cells - lower threshold for smooth merging
-  float cellThreshold = 0.42;
+  // Threshold wobble during recording - creates flickering cell edges
+  float thresholdWobble = noise(uv * 6.0 + uTime * 8.0) * voiceChaos * 0.08;
+
+  // Main cells - lower threshold for smooth merging (wobbles when recording)
+  float cellThreshold = 0.42 + thresholdWobble;
   float mainCells = smoothstep(cellThreshold - 0.12, cellThreshold + 0.08, cellField);
 
   // Fragments - higher threshold so they appear as distinct pieces
-  float fragThreshold = 0.35;
+  float fragThreshold = 0.35 + thresholdWobble * 0.5;
   float fragments = smoothstep(fragThreshold - 0.08, fragThreshold + 0.06, fragmentField);
 
   // Blend cells and fragments, with fragments able to merge when close
@@ -263,20 +300,22 @@ vec4 main(vec2 fragCoord) {
   float isolatedFrags = fragments * (1.0 - smoothstep(0.3, 0.5, cellField));
   cells = max(cells, isolatedFrags * 0.85);
 
-  // Add subtle internal membrane texture
-  float membrane = fbm(uv * 8.0 + uTime * 0.2, 3);
-  cells *= 0.85 + membrane * 0.15;
+  // Add subtle internal membrane texture (more turbulent when recording)
+  float membraneSpeed = 0.2 + voiceChaos * 0.8;
+  float membrane = fbm(uv * 8.0 + uTime * membraneSpeed, 3);
+  cells *= 0.85 + membrane * (0.15 + voiceChaos * 0.1);
 
-  // Add shimmer to fragments
-  float fragShimmer = sin(uTime * 3.0 + length(uv) * 10.0) * 0.1 + 0.9;
-  cells += isolatedFrags * 0.15 * fragShimmer;
+  // Add shimmer to fragments (faster shimmer when recording)
+  float shimmerSpeed = 3.0 + voiceChaos * 8.0;
+  float fragShimmer = sin(uTime * shimmerSpeed + length(uv) * 10.0) * 0.1 + 0.9;
+  cells += isolatedFrags * (0.15 + voiceChaos * 0.1) * fragShimmer;
 
   // Apply glow boost - cells brighten with voice
   cells *= glowBoost;
 
   // === INTENSE CORE - The Watching Center ===
-  // Drift varies by state: idle=wander, recording=lock, thinking=subtle, complete=stable
-  float coreDriftAmount = 0.05 * (1.0 - uIsRecording * 0.9);
+  // Drift varies by state: idle=wander, recording=tremor, thinking=subtle, complete=stable
+  float coreDriftAmount = 0.05 * (1.0 - uIsRecording * 0.7);
   coreDriftAmount *= 1.0 - thinkingFactor * 0.6;  // Less drift when thinking
   coreDriftAmount *= 1.0 - completeFactor * 0.8;  // Nearly stable when complete
 
@@ -284,44 +323,57 @@ vec4 main(vec2 fragCoord) {
   float thinkingDriftX = sin(uTime * 0.25) * 0.03 * thinkingFactor;
   float thinkingDriftY = sin(uTime * 0.35) * cos(uTime * 0.2) * 0.02 * thinkingFactor;
 
+  // RECORDING: Core tremor - high-frequency vibration responsive to voice
+  float coreTremorAmount = voiceChaos * 0.04;
+  vec2 coreTremor = vec2(
+    noise(vec2(uTime * 20.0, 0.0)) * coreTremorAmount,
+    noise(vec2(uTime * 20.0, 50.0)) * coreTremorAmount
+  );
+
   vec2 corePos = vec2(
     sin(uTime * 0.12) * coreDriftAmount + cos(uTime * 0.17) * coreDriftAmount * 0.4 + thinkingDriftX,
     cos(uTime * 0.14) * coreDriftAmount + sin(uTime * 0.09) * coreDriftAmount * 0.5 + thinkingDriftY
-  );
+  ) + coreTremor;
 
   // Core distance from current position
   float coreDist = length(uv - corePos);
 
-  // Pulse speed varies by state: thinking=slower/deeper, transcribing=faster/rhythmic
+  // Pulse speed varies by state: recording=erratic, thinking=slower, transcribing=rhythmic
   float basePulseSpeed = 1.8;
+  basePulseSpeed += voiceChaos * 3.0;           // Faster/erratic during recording
   basePulseSpeed += transcribingFactor * 2.0;  // Faster during transcribing
   basePulseSpeed -= thinkingFactor * 0.6;      // Slower during thinking
-  float corePulse = 1.0 + sin(uTime * basePulseSpeed) * 0.12;
+  float corePulse = 1.0 + sin(uTime * basePulseSpeed) * (0.12 + voiceChaos * 0.15);
+
+  // Recording: erratic irregular pulse overlay
+  corePulse += noise(vec2(uTime * 8.0, 0.0)) * voiceChaos * 0.1;
 
   // Thinking: deeper breathing pulse
   corePulse += sin(uTime * 1.2) * 0.08 * thinkingFactor;
 
   float coreSize = 0.07 * corePulse;
 
-  // Size varies by state
-  coreSize *= 1.0 + uIsRecording * 0.25;       // Recording: larger
+  // Size varies by state (recording: pulses larger with voice)
+  coreSize *= 1.0 + uIsRecording * 0.25 + voiceChaos * 0.2;
   coreSize *= 1.0 + thinkingFactor * 0.3;      // Thinking: growing intensity
   coreSize *= 1.0 + completeFactor * 0.15;     // Complete: slightly larger
 
   // Sharp inner core - the "pupil"
   float coreInner = smoothstep(coreSize * 0.5, coreSize * 0.15, coreDist);
 
-  // Bright corona around core
-  float coreCorona = smoothstep(coreSize * 1.4, coreSize * 0.4, coreDist) * 0.6;
+  // Bright corona around core (flickers during recording)
+  float coronaFlicker = 1.0 + noise(vec2(uTime * 12.0, 25.0)) * voiceChaos * 0.3;
+  float coreCorona = smoothstep(coreSize * 1.4, coreSize * 0.4, coreDist) * 0.6 * coronaFlicker;
 
-  // Outer glow - awareness radius
-  float coreGlow = pow(smoothstep(coreSize * 2.5, coreSize * 0.6, coreDist), 2.0) * 0.35;
+  // Outer glow - awareness radius (pulses with voice)
+  float glowPulse = 1.0 + voiceChaos * 0.4;
+  float coreGlow = pow(smoothstep(coreSize * 2.5, coreSize * 0.6, coreDist), 2.0) * 0.35 * glowPulse;
 
-  // Combined core effect - stable, not tied to fluctuating audio
+  // Combined core effect
   float coreEffect = coreInner + coreCorona + coreGlow;
 
-  // Recording intensification - steady, not erratic
-  coreEffect *= 1.0 + uIsRecording * 0.2;
+  // Recording intensification
+  coreEffect *= 1.0 + uIsRecording * 0.2 + voiceChaos * 0.15;
 
   // === BREATHING ANIMATION ===
   float idleBreathFactor = 1.0 - uIntensity;  // Renamed to avoid conflict with state idleFactor
@@ -331,12 +383,16 @@ vec4 main(vec2 fragCoord) {
   // === MAIN RING WITH GRADIENT ===
   // Ring contracts slightly during thinking, expands when complete
   float ringScale = 1.0 - thinkingFactor * 0.03 + completeFactor * 0.02;
-  float baseRadius = (0.52 + breathe + recordingBoost + uIntensity * 0.04) * ringScale;
-  float thickness = 0.022;
+  // Ring pulses more dramatically during recording
+  float ringVoicePulse = voiceChaos * 0.03 * sin(uTime * 6.0);
+  float baseRadius = (0.52 + breathe + recordingBoost + uIntensity * 0.04 + ringVoicePulse) * ringScale;
+  float thickness = 0.022 + voiceChaos * 0.008;  // Thicker when loud
 
-  // Minimal distortion - clean look
-  float noiseA = circularNoise(angle, 2.0, time * 0.4, 5);
-  float distort = noiseA * 0.012;
+  // Distortion increases during recording for more organic feel
+  float distortionAmount = 0.012 + voiceChaos * 0.025;
+  float noiseSpeed = 0.4 + voiceChaos * 0.8;
+  float noiseA = circularNoise(angle, 2.0, time * noiseSpeed, 5);
+  float distort = noiseA * distortionAmount;
 
   float ring1Radius = baseRadius + distort;
   float mainRing = smoothstep(thickness, thickness * 0.3, abs(radius - ring1Radius));
