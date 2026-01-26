@@ -7,14 +7,32 @@ import {
   Fill,
   useClock,
 } from '@shopify/react-native-skia';
-import { SharedValue, useDerivedValue, useSharedValue } from 'react-native-reanimated';
+import { SharedValue, useDerivedValue, useSharedValue, withTiming, Easing } from 'react-native-reanimated';
 import { OrbStage } from './OrbResponseLoader';
 
-// SKSL shader with organic cellular blobs
+// Map OrbStage to numeric values for shader
+const STAGE_VALUES: Record<OrbStage, number> = {
+  idle: 0,
+  transcribing: 1,
+  thinking: 2,
+  complete: 3,
+};
+
+// Transition durations by target state (ms)
+const TRANSITION_DURATIONS: Record<OrbStage, number> = {
+  idle: 500,         // Gentle return to rest
+  transcribing: 250, // Quick entry to processing
+  thinking: 350,     // Deliberate transition
+  complete: 300,     // Smooth completion
+};
+
+// SKSL shader with organic cellular blobs and multi-state animations
 const skslSource = Skia.RuntimeEffect.Make(`
 uniform float uTime;
 uniform float uIntensity;
 uniform float uIsRecording;
+uniform float uStage;          // 0=idle, 1=transcribing, 2=thinking, 3=complete
+uniform float uStageProgress;  // 0-1 transition progress
 uniform vec2 uResolution;
 
 const float PI = 3.14159265358979323846;
@@ -94,111 +112,201 @@ vec4 main(vec2 fragCoord) {
 
   float time = uTime * 0.4;
 
-  // === ORGANIC CELLULAR BLOBS ===
+  // === STATE-BASED ANIMATION FACTORS ===
+  // Calculate smooth factors for each state (0-1 range)
+  float idleFactor = smoothstep(0.5, 0.0, uStage);
+  float transcribingFactor = smoothstep(0.0, 0.5, uStage) * smoothstep(1.5, 1.0, uStage);
+  float thinkingFactor = smoothstep(1.0, 1.5, uStage) * smoothstep(2.5, 2.0, uStage);
+  float completeFactor = smoothstep(2.0, 2.5, uStage);
+
+  // State-specific timing modifiers
+  float transcribeRotation = uTime * 0.6 * transcribingFactor;  // Rotating effect
+  float transcribePulse = (sin(uTime * 5.0) * 0.5 + 0.5) * transcribingFactor;  // Rhythmic pulse
+  float thinkingConverge = 0.7 + 0.3 * (1.0 - thinkingFactor);  // Cells converge inward
+  float completeBrightness = 1.0 + completeFactor * 0.15;  // Brighter when complete
+
+  // === ORGANIC CELLULAR BLOBS WITH BREAKAWAY FRAGMENTS ===
   // Use metaball technique for smooth organic merging
   float cellField = 0.0;
-
-  // 8 cells with varied sizes and organic movement
-  // Each cell has unique movement pattern
+  float fragmentField = 0.0;  // Separate field for small breakaway pieces
 
   // Voice reactivity - SIZE and GLOW only, NOT speed (prevents spazzing)
-  // Following same pattern as core: steady rhythm, reactive size/brightness
-  float sizeBoost = 1.0 + uIntensity * 0.5;        // Cells grow with voice
-  float spreadBoost = 1.0 + uIntensity * 0.3;      // Cells spread outward slightly
-  float glowBoost = 1.0 + uIntensity * 0.4;        // Cells glow brighter
+  float sizeBoost = 1.0 + uIntensity * 0.5;
+  // State-modified spread: normal for recording, contract for thinking, expand for complete
+  float spreadBoost = 1.0 + uIntensity * 0.3;
+  spreadBoost *= thinkingConverge;  // Converge during thinking
+  spreadBoost *= 1.0 + completeFactor * 0.15;  // Expand when complete
+  float glowBoost = 1.0 + uIntensity * 0.4;
+  glowBoost *= completeBrightness;  // Brighter when complete
 
-  // Cell 1 - Large, slow drifter
+  // Breakaway factor - cells separate more during certain phases
+  float breakawayPhase = sin(uTime * 0.15) * 0.5 + 0.5;  // 0-1 oscillation
+  float breakawayStrength = 0.3 + breakawayPhase * 0.4;  // How far pieces drift
+
+  // === MAIN CELLS (5 larger bodies) ===
+
+  // Cell 1 - Large central mass
   float pulse1 = 1.0 + sin(uTime * 0.8) * 0.15;
   vec2 pos1 = vec2(
-    sin(uTime * 0.12) * 0.15 * spreadBoost,
-    cos(uTime * 0.1) * 0.12 * spreadBoost
+    sin(uTime * 0.12) * 0.12 * spreadBoost,
+    cos(uTime * 0.1) * 0.1 * spreadBoost
   );
-  cellField += metaball(uv, pos1, 0.08 * pulse1 * sizeBoost, 2.0);
+  cellField += metaball(uv, pos1, 0.09 * pulse1 * sizeBoost, 1.8);
 
-  // Cell 2 - Medium, orbiting
+  // Cell 2 - Medium orbiter with stretch
   float pulse2 = 1.0 + sin(uTime * 1.1 + 1.0) * 0.12;
+  float stretch2 = 1.0 + sin(uTime * 0.4) * 0.3;  // Stretches before breaking
   vec2 pos2 = vec2(
-    cos(uTime * 0.15 + 0.5) * 0.22 * spreadBoost,
-    sin(uTime * 0.13 + 0.5) * 0.18 * spreadBoost
+    cos(uTime * 0.15 + 0.5) * 0.2 * spreadBoost * stretch2,
+    sin(uTime * 0.13 + 0.5) * 0.16 * spreadBoost
   );
-  cellField += metaball(uv, pos2, 0.065 * pulse2 * sizeBoost, 2.2);
+  cellField += metaball(uv, pos2, 0.07 * pulse2 * sizeBoost, 2.0);
 
-  // Cell 3 - Small, faster
+  // Cell 3 - Wanderer that periodically separates
   float pulse3 = 1.0 + sin(uTime * 1.4 + 2.0) * 0.1;
+  float separate3 = smoothstep(0.3, 0.7, sin(uTime * 0.2 + 1.0));  // Separation cycle
   vec2 pos3 = vec2(
-    sin(uTime * 0.2 + 2.0) * 0.25 * spreadBoost,
-    cos(uTime * 0.18 + 1.5) * 0.2 * spreadBoost
+    sin(uTime * 0.18 + 2.0) * (0.18 + separate3 * 0.12) * spreadBoost,
+    cos(uTime * 0.16 + 1.5) * (0.15 + separate3 * 0.1) * spreadBoost
   );
-  cellField += metaball(uv, pos3, 0.045 * pulse3 * sizeBoost, 2.5);
+  cellField += metaball(uv, pos3, 0.055 * pulse3 * sizeBoost, 2.2);
 
-  // Cell 4 - Medium, figure-8 pattern
+  // Cell 4 - Figure-8 dancer
   float pulse4 = 1.0 + sin(uTime * 0.9 + 3.0) * 0.13;
   vec2 pos4 = vec2(
-    sin(uTime * 0.14) * cos(uTime * 0.07) * 0.28 * spreadBoost,
-    cos(uTime * 0.11) * 0.15 * spreadBoost
+    sin(uTime * 0.14) * cos(uTime * 0.07) * 0.24 * spreadBoost,
+    cos(uTime * 0.11) * 0.14 * spreadBoost
   );
-  cellField += metaball(uv, pos4, 0.055 * pulse4 * sizeBoost, 2.3);
+  cellField += metaball(uv, pos4, 0.06 * pulse4 * sizeBoost, 2.1);
 
-  // Cell 5 - Tiny, quick
-  float pulse5 = 1.0 + sin(uTime * 1.8 + 4.0) * 0.08;
+  // Cell 5 - Slow breather
+  float pulse5 = 1.0 + sin(uTime * 0.6 + 5.0) * 0.18;
   vec2 pos5 = vec2(
-    cos(uTime * 0.25 + 3.0) * 0.18 * spreadBoost,
-    sin(uTime * 0.22 + 2.5) * 0.22 * spreadBoost
+    cos(uTime * 0.08 + 4.0) * 0.14 * spreadBoost,
+    sin(uTime * 0.09 + 3.5) * 0.18 * spreadBoost
   );
-  cellField += metaball(uv, pos5, 0.035 * pulse5 * sizeBoost, 2.8);
+  cellField += metaball(uv, pos5, 0.065 * pulse5 * sizeBoost, 1.9);
 
-  // Cell 6 - Large, slow breathing
-  float pulse6 = 1.0 + sin(uTime * 0.6 + 5.0) * 0.18;
-  vec2 pos6 = vec2(
-    cos(uTime * 0.08 + 4.0) * 0.12 * spreadBoost,
-    sin(uTime * 0.09 + 3.5) * 0.2 * spreadBoost
+  // === BREAKAWAY FRAGMENTS (7 small pieces that drift away and return) ===
+
+  // Fragment 1 - Pinches off from Cell 2
+  float detach1 = smoothstep(0.4, 0.8, sin(uTime * 0.25));
+  vec2 fragPos1 = pos2 + vec2(
+    cos(uTime * 0.3 + 1.0) * 0.08 * (1.0 + detach1 * breakawayStrength),
+    sin(uTime * 0.35 + 0.5) * 0.06 * (1.0 + detach1 * breakawayStrength)
   );
-  cellField += metaball(uv, pos6, 0.07 * pulse6 * sizeBoost, 2.1);
+  float fragSize1 = 0.025 * (0.8 + detach1 * 0.4) * sizeBoost;
+  fragmentField += metaball(uv, fragPos1, fragSize1, 2.5);
 
-  // Cell 7 - Medium, wandering
-  float pulse7 = 1.0 + sin(uTime * 1.2 + 6.0) * 0.1;
-  vec2 pos7 = vec2(
-    sin(uTime * 0.17 + 1.0) * 0.2 * spreadBoost + cos(uTime * 0.3) * 0.05,
-    cos(uTime * 0.14 + 2.0) * 0.16 * spreadBoost
+  // Fragment 2 - Orbits then escapes
+  float detach2 = smoothstep(0.5, 0.9, sin(uTime * 0.18 + 2.0));
+  float orbitRadius2 = 0.22 + detach2 * 0.15 * breakawayStrength;
+  vec2 fragPos2 = vec2(
+    cos(uTime * 0.4 + 2.5) * orbitRadius2 * spreadBoost,
+    sin(uTime * 0.45 + 2.0) * orbitRadius2 * 0.8 * spreadBoost
   );
-  cellField += metaball(uv, pos7, 0.05 * pulse7 * sizeBoost, 2.4);
+  fragmentField += metaball(uv, fragPos2, 0.022 * sizeBoost, 2.8);
 
-  // Cell 8 - Tiny nucleus
-  float pulse8 = 1.0 + sin(uTime * 2.0) * 0.05;
-  vec2 pos8 = vec2(
-    sin(uTime * 0.05) * 0.03,
-    cos(uTime * 0.06) * 0.03
+  // Fragment 3 - Tiny fast mover
+  float detach3 = smoothstep(0.3, 0.7, sin(uTime * 0.3 + 1.5));
+  vec2 fragPos3 = vec2(
+    sin(uTime * 0.5 + 3.0) * (0.15 + detach3 * 0.2) * spreadBoost,
+    cos(uTime * 0.55 + 2.5) * (0.12 + detach3 * 0.18) * spreadBoost
   );
-  cellField += metaball(uv, pos8, 0.04 * pulse8 * sizeBoost, 1.8);
+  fragmentField += metaball(uv, fragPos3, 0.018 * sizeBoost, 3.0);
 
-  // Threshold the metaball field for cell-like appearance
-  float cellThreshold = 0.45;  // Constant threshold for smooth transitions
-  float cells = smoothstep(cellThreshold - 0.15, cellThreshold + 0.1, cellField);
+  // Fragment 4 - Drifts outward slowly
+  float drift4 = sin(uTime * 0.12) * 0.5 + 0.5;
+  vec2 fragPos4 = vec2(
+    cos(uTime * 0.2 + 4.0) * (0.25 + drift4 * 0.12) * spreadBoost,
+    sin(uTime * 0.18 + 3.5) * (0.2 + drift4 * 0.1) * spreadBoost
+  );
+  fragmentField += metaball(uv, fragPos4, 0.02 * sizeBoost, 2.6);
+
+  // Fragment 5 - Splits from Cell 1
+  float split5 = smoothstep(0.2, 0.6, sin(uTime * 0.22 + 0.5));
+  vec2 fragPos5 = pos1 + vec2(
+    sin(uTime * 0.35) * 0.1 * (1.0 + split5 * breakawayStrength * 1.5),
+    cos(uTime * 0.28) * 0.08 * (1.0 + split5 * breakawayStrength * 1.5)
+  );
+  fragmentField += metaball(uv, fragPos5, 0.024 * (0.7 + split5 * 0.5) * sizeBoost, 2.4);
+
+  // Fragment 6 - Chaotic wanderer
+  vec2 fragPos6 = vec2(
+    sin(uTime * 0.42 + 5.0) * cos(uTime * 0.15) * 0.28 * spreadBoost,
+    cos(uTime * 0.38 + 4.5) * sin(uTime * 0.2) * 0.22 * spreadBoost
+  );
+  fragmentField += metaball(uv, fragPos6, 0.016 * sizeBoost, 3.2);
+
+  // Fragment 7 - Hovers at edge
+  float hover7 = sin(uTime * 0.8) * 0.03;
+  vec2 fragPos7 = vec2(
+    cos(uTime * 0.1 + 6.0) * (0.32 + hover7) * spreadBoost,
+    sin(uTime * 0.12 + 5.5) * (0.28 + hover7) * spreadBoost
+  );
+  fragmentField += metaball(uv, fragPos7, 0.015 * sizeBoost, 3.5);
+
+  // === COMBINE FIELDS WITH DIFFERENT THRESHOLDS ===
+  // Main cells - lower threshold for smooth merging
+  float cellThreshold = 0.42;
+  float mainCells = smoothstep(cellThreshold - 0.12, cellThreshold + 0.08, cellField);
+
+  // Fragments - higher threshold so they appear as distinct pieces
+  float fragThreshold = 0.35;
+  float fragments = smoothstep(fragThreshold - 0.08, fragThreshold + 0.06, fragmentField);
+
+  // Blend cells and fragments, with fragments able to merge when close
+  float combined = cellField + fragmentField * 0.7;  // Fragments contribute less to merging
+  float cells = smoothstep(cellThreshold - 0.15, cellThreshold + 0.1, combined);
+
+  // Add isolated fragments that don't merge (the "broken pieces" effect)
+  float isolatedFrags = fragments * (1.0 - smoothstep(0.3, 0.5, cellField));
+  cells = max(cells, isolatedFrags * 0.85);
 
   // Add subtle internal membrane texture
   float membrane = fbm(uv * 8.0 + uTime * 0.2, 3);
   cells *= 0.85 + membrane * 0.15;
 
+  // Add shimmer to fragments
+  float fragShimmer = sin(uTime * 3.0 + length(uv) * 10.0) * 0.1 + 0.9;
+  cells += isolatedFrags * 0.15 * fragShimmer;
+
   // Apply glow boost - cells brighten with voice
   cells *= glowBoost;
 
   // === INTENSE CORE - The Watching Center ===
-  // Subtle drift when idle, locks on when recording
+  // Drift varies by state: idle=wander, recording=lock, thinking=subtle, complete=stable
   float coreDriftAmount = 0.05 * (1.0 - uIsRecording * 0.9);
+  coreDriftAmount *= 1.0 - thinkingFactor * 0.6;  // Less drift when thinking
+  coreDriftAmount *= 1.0 - completeFactor * 0.8;  // Nearly stable when complete
+
+  // Thinking state: slow figure-8 drift pattern
+  float thinkingDriftX = sin(uTime * 0.25) * 0.03 * thinkingFactor;
+  float thinkingDriftY = sin(uTime * 0.35) * cos(uTime * 0.2) * 0.02 * thinkingFactor;
+
   vec2 corePos = vec2(
-    sin(uTime * 0.12) * coreDriftAmount + cos(uTime * 0.17) * coreDriftAmount * 0.4,
-    cos(uTime * 0.14) * coreDriftAmount + sin(uTime * 0.09) * coreDriftAmount * 0.5
+    sin(uTime * 0.12) * coreDriftAmount + cos(uTime * 0.17) * coreDriftAmount * 0.4 + thinkingDriftX,
+    cos(uTime * 0.14) * coreDriftAmount + sin(uTime * 0.09) * coreDriftAmount * 0.5 + thinkingDriftY
   );
 
   // Core distance from current position
   float coreDist = length(uv - corePos);
 
-  // Steady pulsing - NOT tied to audio intensity (prevents spazzing)
-  float corePulse = 1.0 + sin(uTime * 1.8) * 0.12;
+  // Pulse speed varies by state: thinking=slower/deeper, transcribing=faster/rhythmic
+  float basePulseSpeed = 1.8;
+  basePulseSpeed += transcribingFactor * 2.0;  // Faster during transcribing
+  basePulseSpeed -= thinkingFactor * 0.6;      // Slower during thinking
+  float corePulse = 1.0 + sin(uTime * basePulseSpeed) * 0.12;
+
+  // Thinking: deeper breathing pulse
+  corePulse += sin(uTime * 1.2) * 0.08 * thinkingFactor;
+
   float coreSize = 0.07 * corePulse;
 
-  // Recording makes core slightly larger and more present
-  coreSize *= 1.0 + uIsRecording * 0.25;
+  // Size varies by state
+  coreSize *= 1.0 + uIsRecording * 0.25;       // Recording: larger
+  coreSize *= 1.0 + thinkingFactor * 0.3;      // Thinking: growing intensity
+  coreSize *= 1.0 + completeFactor * 0.15;     // Complete: slightly larger
 
   // Sharp inner core - the "pupil"
   float coreInner = smoothstep(coreSize * 0.5, coreSize * 0.15, coreDist);
@@ -216,12 +324,14 @@ vec4 main(vec2 fragCoord) {
   coreEffect *= 1.0 + uIsRecording * 0.2;
 
   // === BREATHING ANIMATION ===
-  float idleFactor = 1.0 - uIntensity;
-  float breathe = sin(uTime * 1.5) * 0.015 * idleFactor;
+  float idleBreathFactor = 1.0 - uIntensity;  // Renamed to avoid conflict with state idleFactor
+  float breathe = sin(uTime * 1.5) * 0.015 * idleBreathFactor;
   float recordingBoost = uIsRecording * 0.03;
 
   // === MAIN RING WITH GRADIENT ===
-  float baseRadius = 0.52 + breathe + recordingBoost + uIntensity * 0.04;
+  // Ring contracts slightly during thinking, expands when complete
+  float ringScale = 1.0 - thinkingFactor * 0.03 + completeFactor * 0.02;
+  float baseRadius = (0.52 + breathe + recordingBoost + uIntensity * 0.04) * ringScale;
   float thickness = 0.022;
 
   // Minimal distortion - clean look
@@ -233,10 +343,21 @@ vec4 main(vec2 fragCoord) {
 
   // Gradient around circumference - dark at top, lighter at bottom
   float gradientAngle = (angle + PI) / (2.0 * PI);  // 0-1 around circle
-  float ringGradient = 0.08 + gradientAngle * 0.25;  // Dark to lighter
+  float ringGradient = 0.02 + gradientAngle * 0.15;  // Darker ring for more contrast
 
-  // Single clean ring
-  float combinedRings = mainRing;
+  // TRANSCRIBING: Add rotating segmented effect
+  float segmentCount = 3.0;
+  float rotatingAngle = angle + transcribeRotation;
+  float segments = smoothstep(0.4, 0.6, fract(rotatingAngle / (2.0 * PI) * segmentCount));
+  float segmentedRing = mainRing * mix(1.0, 0.6 + segments * 0.4, transcribingFactor);
+
+  // TRANSCRIBING: Rhythmic thickness pulse
+  float pulsingThickness = thickness * (1.0 + transcribePulse * 0.3);
+  float pulsingRing = smoothstep(pulsingThickness, pulsingThickness * 0.3, abs(radius - ring1Radius));
+  segmentedRing = mix(segmentedRing, pulsingRing, transcribingFactor * 0.5);
+
+  // Single clean ring with state effects
+  float combinedRings = segmentedRing;
   float ringDarkness = ringGradient;
 
 
@@ -285,20 +406,25 @@ vec4 main(vec2 fragCoord) {
   grayscale += (1.0 - radius) * 0.25;             // Brighter toward center
 
   // VARIATION C: Layer separation - distinct ring vs cells vs core
-  // Layer 1: Rings - varied darkness based on which ring
-  grayscale -= combinedRings * (0.4 - ringDarkness * 0.5);  // Rings with varied darkness
-  grayscale += (glow1 + glow2) * 0.08;                       // Subtle ring glow
+  // Layer 1: Rings - darker for more pop against background
+  grayscale -= combinedRings * (0.6 - ringDarkness * 0.4);  // Darker rings for contrast
+  grayscale += (glow1 + glow2) * 0.06;                       // Subtle ring glow
 
   // Layer 2: Cells - mid-tone, organic movement
   grayscale += cells * 0.3;                       // Cells are mid-bright
   grayscale += cellEdgeGlow * 0.15;               // Cell edges have subtle glow
 
   // Layer 3: Core - brightest, intense focal point against void
-  grayscale += coreEffect * 0.6;                  // Core stands out more with deeper darks
+  float coreBoost = 0.6 + thinkingFactor * 0.15 + completeFactor * 0.1;  // More intense during thinking/complete
+  grayscale += coreEffect * coreBoost;
   grayscale += coreInner * 0.45;                  // Inner core burns bright - warm white
 
   // Voice adds brightness across all layers
   grayscale += uIntensity * 0.1;
+
+  // State-specific brightness adjustments
+  grayscale *= completeBrightness;                // Overall brighter when complete
+  grayscale += transcribePulse * 0.05;            // Subtle pulse during transcribing
 
   // VARIATION B: Edge vignette - darker perimeter draws eye to center
   float vignette = smoothstep(0.6, 0.2, radius);  // Dark falloff at edges
@@ -320,7 +446,7 @@ vec4 main(vec2 fragCoord) {
   color *= brightnessVar;
 
   // Breathing brightness
-  float breatheBrightness = 1.0 + sin(uTime * 1.5) * 0.025 * idleFactor;
+  float breatheBrightness = 1.0 + sin(uTime * 1.5) * 0.025 * idleBreathFactor;
   color *= breatheBrightness;
 
   totalAlpha = clamp(totalAlpha, 0.0, 1.0);
@@ -343,6 +469,28 @@ export default function Orb({ intensity, size = 250, isRecording = false, orbSta
   // Using shared values so they're accessible from worklets
   const timeOffset = useSharedValue(0);
   const pauseClockValue = useRef<number>(0);
+
+  // State management for smooth transitions
+  const stageValue = useSharedValue(STAGE_VALUES[orbStage]);
+  const stageProgress = useSharedValue(1);
+
+  // Handle stage transitions with smooth animation
+  useEffect(() => {
+    const newStageValue = STAGE_VALUES[orbStage];
+    if (newStageValue !== stageValue.value) {
+      // Animate to new stage value
+      stageValue.value = withTiming(newStageValue, {
+        duration: TRANSITION_DURATIONS[orbStage],
+        easing: Easing.inOut(Easing.cubic),
+      });
+      // Reset and animate progress
+      stageProgress.value = 0;
+      stageProgress.value = withTiming(1, {
+        duration: TRANSITION_DURATIONS[orbStage],
+        easing: Easing.out(Easing.cubic),
+      });
+    }
+  }, [orbStage, stageValue, stageProgress]);
 
   // Handle app state changes to prevent animation catchup after pause
   useEffect(() => {
@@ -378,9 +526,11 @@ export default function Orb({ intensity, size = 250, isRecording = false, orbSta
       uTime: adjustedTime,
       uIntensity: safeIntensity.value,
       uIsRecording: isRecording ? 1 : 0,
+      uStage: stageValue.value,
+      uStageProgress: stageProgress.value,
       uResolution: [size, size] as [number, number],
     };
-  }, [clock, timeOffset, safeIntensity, isRecording, size]);
+  }, [clock, timeOffset, safeIntensity, isRecording, size, stageValue, stageProgress]);
 
   return (
     <View style={[styles.container, { width: size, height: size }]}>
@@ -398,5 +548,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'visible',
+    // Shadow to lift Orb off background
+    shadowColor: '#1A1918',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
+    shadowRadius: 20,
+    elevation: 10,
   },
 });
