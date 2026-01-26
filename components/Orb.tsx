@@ -1,5 +1,5 @@
-import React from 'react';
-import { StyleSheet, View } from 'react-native';
+import React, { useEffect, useRef } from 'react';
+import { View, StyleSheet, AppState, AppStateStatus } from 'react-native';
 import {
   Canvas,
   Shader,
@@ -7,57 +7,15 @@ import {
   Fill,
   useClock,
 } from '@shopify/react-native-skia';
-import { GestureDetector, Gesture } from 'react-native-gesture-handler';
-import Animated, {
-  SharedValue,
-  useDerivedValue,
-  useSharedValue,
-  useAnimatedReaction,
-  withSpring,
-} from 'react-native-reanimated';
+import { SharedValue, useDerivedValue, useSharedValue } from 'react-native-reanimated';
+import { OrbStage } from './OrbResponseLoader';
 
-// Custom hook that caps large time gaps to prevent animation jumps on app resume
-// When app goes to background, clock.value continues accumulating time.
-// On resume, delta would be huge (seconds/minutes), causing animation to jump.
-// This hook caps large deltas to ~16ms (normal frame time) for smooth continuity.
-function useSmoothClock() {
-  const clock = useClock();
-  const smoothTime = useSharedValue(0);
-  const lastClockValue = useSharedValue(0);
-
-  useAnimatedReaction(
-    () => clock.value,
-    (currentClock) => {
-      'worklet';
-      if (lastClockValue.value === 0) {
-        lastClockValue.value = currentClock;
-        return;
-      }
-      const delta = currentClock - lastClockValue.value;
-      lastClockValue.value = currentClock;
-
-      // Cap large gaps to ~16ms (normal frame time)
-      // This handles app resume gracefully - animation continues from where it was
-      const cappedDelta = delta > 100 ? 16 : delta;
-      smoothTime.value += cappedDelta;
-    },
-    []
-  );
-
-  return smoothTime;
-}
-
-// SKSL shader with organic cellular blobs and touch deformation
+// SKSL shader with organic cellular blobs
 const skslSource = Skia.RuntimeEffect.Make(`
 uniform float uTime;
 uniform float uIntensity;
 uniform float uIsRecording;
 uniform vec2 uResolution;
-
-// Touch interaction uniforms
-uniform vec2 uPullOffset;    // How far pulled from center (in pixels)
-uniform vec2 uTouchPos;      // Normalized touch position (0-1)
-uniform float uIsDragging;   // 1.0 when actively dragging
 
 const float PI = 3.14159265358979323846;
 
@@ -126,49 +84,10 @@ float calculateRing(vec2 uv, float baseRad, float thickness, float time, float a
   return smoothstep(thickness * 1.5, thickness * 0.2, dist);
 }
 
-// === TOUCH DEFORMATION FUNCTION ===
-vec2 applyTouchDeformation(vec2 uv, float time) {
-  vec2 result = uv;
-
-  // Normalize pull offset
-  vec2 pull = uPullOffset / uResolution;
-  float pullMag = length(pull);
-  float distFromCenter = length(uv);
-
-  // 1. Elastic stretch in pull direction
-  // Center moves most, edges move less (falloff)
-  float stretchFalloff = 1.0 - smoothstep(0.0, 0.7, distFromCenter);
-  result -= pull * stretchFalloff * 0.5 * uIsDragging;
-
-  // 2. Touch point bulge effect
-  if (uIsDragging > 0.1) {
-    vec2 touchUV = uTouchPos * 2.0 - 1.0;  // Convert to -1 to 1 range
-    touchUV.x *= uResolution.x / uResolution.y;  // Correct aspect
-    vec2 delta = result - touchUV;
-    float touchDist = length(delta);
-    // Gaussian bulge at touch point
-    float bulge = exp(-touchDist * touchDist * 6.0) * 0.12 * uIsDragging;
-    result += normalize(delta + 0.001) * bulge;
-  }
-
-  // 3. Wobble effect (spring oscillation on release)
-  // When not dragging, pullMag still has residual value during spring back
-  float wobbleActive = (1.0 - uIsDragging) * pullMag;
-  float wobblePhase = time * 15.0;
-  float wobbleDecay = exp(-pullMag * 3.0);
-  float wobble = sin(wobblePhase + distFromCenter * 12.0) * wobbleActive * 0.15 * wobbleDecay;
-  result += normalize(uv + 0.001) * wobble;
-
-  return result;
-}
-
 vec4 main(vec2 fragCoord) {
   vec2 uv = (fragCoord / uResolution) * 2.0 - 1.0;
   float aspect = uResolution.x / uResolution.y;
   uv.x *= aspect;
-
-  // Apply touch deformation to UV coordinates
-  uv = applyTouchDeformation(uv, uTime);
 
   float radius = length(uv);
   float angle = atan(uv.y, uv.x);
@@ -260,6 +179,39 @@ vec4 main(vec2 fragCoord) {
   float membrane = fbm(uv * 8.0 + uTime * 0.2, 3);
   cells *= 0.85 + membrane * 0.15;
 
+  // === INTENSE CORE - The Watching Center ===
+  // Subtle drift when idle, locks on when recording
+  float coreDriftAmount = 0.05 * (1.0 - uIsRecording * 0.9);
+  vec2 corePos = vec2(
+    sin(uTime * 0.12) * coreDriftAmount + cos(uTime * 0.17) * coreDriftAmount * 0.4,
+    cos(uTime * 0.14) * coreDriftAmount + sin(uTime * 0.09) * coreDriftAmount * 0.5
+  );
+
+  // Core distance from current position
+  float coreDist = length(uv - corePos);
+
+  // Steady pulsing - NOT tied to audio intensity (prevents spazzing)
+  float corePulse = 1.0 + sin(uTime * 1.8) * 0.12;
+  float coreSize = 0.07 * corePulse;
+
+  // Recording makes core slightly larger and more present
+  coreSize *= 1.0 + uIsRecording * 0.25;
+
+  // Sharp inner core - the "pupil"
+  float coreInner = smoothstep(coreSize * 0.5, coreSize * 0.15, coreDist);
+
+  // Bright corona around core
+  float coreCorona = smoothstep(coreSize * 1.4, coreSize * 0.4, coreDist) * 0.6;
+
+  // Outer glow - awareness radius
+  float coreGlow = pow(smoothstep(coreSize * 2.5, coreSize * 0.6, coreDist), 2.0) * 0.35;
+
+  // Combined core effect - stable, not tied to fluctuating audio
+  float coreEffect = coreInner + coreCorona + coreGlow;
+
+  // Recording intensification - steady, not erratic
+  coreEffect *= 1.0 + uIsRecording * 0.2;
+
   // === BREATHING ANIMATION ===
   float idleFactor = 1.0 - uIntensity;
   float breathe = sin(uTime * 1.5) * 0.015 * idleFactor;
@@ -310,35 +262,44 @@ vec4 main(vec2 fragCoord) {
   centerFill *= fillOpacity;
   totalAlpha += centerFill;
 
-  // === JET BLACK COLOR SCHEME ===
-  vec3 jetBlack = vec3(0.02);    // True jet black
-  vec3 darkCharcoal = vec3(0.06); // Dark charcoal
-  vec3 charcoal = vec3(0.12);     // Charcoal for highlights
+  // Add intense core to alpha - makes it prominent
+  totalAlpha += coreEffect * centerMask;
 
-  // Create dark grayscale from effects
-  float darkness = 0.3;
-  darkness += (1.0 - radius) * 0.15;            // Slightly lighter toward center
-  darkness += cells * 0.25;                      // Cells add subtle variation
-  darkness += cellEdgeGlow * 0.15;              // Cell edges glow subtly
-  darkness += (glow1 + glow2) * 0.08;           // Ring glow
-  darkness -= combinedRings * 0.1;              // Ring is darkest
-  darkness += uIntensity * 0.1;                 // Voice adds subtle brightness
-  darkness = clamp(darkness, 0.0, 1.0);
+  // === COLOR GRADIENT ===
+  vec3 darkColor = vec3(0.55);   // Darker gray for depth
+  vec3 midColor = vec3(0.78);    // Medium gray
+  vec3 lightColor = vec3(0.95);  // Near white for highlights
 
-  // Apply 3-color dark ramp
+  // Recording tint
+  vec3 recordingTint = vec3(0.96, 0.98, 1.0) * uIsRecording + vec3(1.0) * (1.0 - uIsRecording);
+
+  // Create grayscale from effects
+  float grayscale = 0.4;
+  grayscale += (1.0 - radius) * 0.25;           // Brighter toward center
+  grayscale += cells * 0.35;                     // Cells are brighter
+  grayscale += cellEdgeGlow * 0.2;              // Cell edges glow
+  grayscale += (glow1 + glow2) * 0.12;          // Ring glow
+  grayscale -= combinedRings * 0.08;            // Ring slightly darker
+  grayscale += uIntensity * 0.12;               // Voice brightens
+  grayscale += coreEffect * 0.4;                // Core is brightest - draws the eye
+  grayscale += coreInner * 0.25;                // Inner core extra bright
+  grayscale = clamp(grayscale, 0.0, 1.0);
+
+  // Apply 3-color ramp
   vec3 color;
-  if (darkness < 0.5) {
-    color = mix(jetBlack, darkCharcoal, darkness * 2.0);
+  if (grayscale < 0.5) {
+    color = mix(darkColor, midColor, grayscale * 2.0);
   } else {
-    color = mix(darkCharcoal, charcoal, (darkness - 0.5) * 2.0);
+    color = mix(midColor, lightColor, (grayscale - 0.5) * 2.0);
   }
+  color *= recordingTint;
 
   // Subtle variation for organic feel
-  float brightnessVar = 0.95 + 0.05 * sin(angle * 2.0 + uTime * 0.5);
+  float brightnessVar = 0.92 + 0.08 * sin(angle * 2.0 + uTime * 0.5);
   color *= brightnessVar;
 
-  // Breathing - very subtle in dark mode
-  float breatheBrightness = 1.0 + sin(uTime * 1.5) * 0.015 * idleFactor;
+  // Breathing brightness
+  float breatheBrightness = 1.0 + sin(uTime * 1.5) * 0.025 * idleFactor;
   color *= breatheBrightness;
 
   totalAlpha = clamp(totalAlpha, 0.0, 1.0);
@@ -347,144 +308,74 @@ vec4 main(vec2 fragCoord) {
 }
 `)!;
 
-// Snappy spring configuration for responsive feel
-const SNAPPY_SPRING = {
-  damping: 20,
-  stiffness: 300,
-  mass: 1,
-};
-
 interface OrbProps {
   intensity?: SharedValue<number>;
   size?: number;
   isRecording?: boolean;
-  /** Enable drag interaction (default: true) */
-  interactive?: boolean;
+  orbStage?: OrbStage;
 }
 
-export default function Orb({
-  intensity,
-  size = 250,
-  isRecording = false,
-  interactive = true,
-}: OrbProps) {
-  // Use smooth clock that caps large time gaps (handles app resume gracefully)
-  const smoothTime = useSmoothClock();
+export default function Orb({ intensity, size = 250, isRecording = false, orbStage = 'idle' }: OrbProps) {
+  const clock = useClock();
+
+  // Track time offset to handle app pause/resume without animation catchup
+  // Using shared values so they're accessible from worklets
+  const timeOffset = useSharedValue(0);
+  const pauseClockValue = useRef<number>(0);
+
+  // Handle app state changes to prevent animation catchup after pause
+  useEffect(() => {
+    const handleAppStateChange = (nextState: AppStateStatus) => {
+      if (nextState === 'background' || nextState === 'inactive') {
+        // Store the clock value when going to background
+        pauseClockValue.current = clock.value;
+      } else if (nextState === 'active' && pauseClockValue.current > 0) {
+        // When coming back, add the time we missed to the offset
+        // This effectively "pauses" the animation while backgrounded
+        const timeMissed = clock.value - pauseClockValue.current;
+        timeOffset.value += timeMissed;
+        pauseClockValue.current = 0;
+      }
+    };
+
+    const subscription = AppState.addEventListener('change', handleAppStateChange);
+    return () => subscription.remove();
+  }, [clock, timeOffset]);
 
   // Stable fallback SharedValue for optional intensity prop
   // This prevents conditional SharedValue creation which causes threading issues
   const fallbackIntensity = useSharedValue(0);
   const safeIntensity = intensity ?? fallbackIntensity;
 
-  // === TOUCH INTERACTION STATE ===
-  // Touch state for shader deformation (stretch effect only, no position movement)
-  const touchX = useSharedValue(size / 2);
-  const touchY = useSharedValue(size / 2);
-  const pullX = useSharedValue(0);
-  const pullY = useSharedValue(0);
-  const isDragging = useSharedValue(0);
-
-  // Pan gesture for stretch deformation
-  const panGesture = Gesture.Pan()
-    .enabled(interactive)
-    .minDistance(0)
-    .minPointers(1)
-    .maxPointers(1)
-    .hitSlop({ left: 20, right: 20, top: 20, bottom: 20 })
-    .onStart((e) => {
-      'worklet';
-      isDragging.value = 1;
-      touchX.value = e.x;
-      touchY.value = e.y;
-    })
-    .onUpdate((e) => {
-      'worklet';
-      // Update touch position for bulge effect
-      touchX.value = e.x;
-      touchY.value = e.y;
-
-      // Track pull for shader stretch deformation
-      pullX.value = e.translationX;
-      pullY.value = e.translationY;
-    })
-    .onEnd((e) => {
-      'worklet';
-      // Smooth transition out of dragging state
-      isDragging.value = withSpring(0, { damping: 25, stiffness: 200 });
-
-      // Spring back stretch values (creates wobble effect on release)
-      pullX.value = withSpring(0, {
-        ...SNAPPY_SPRING,
-        velocity: e.velocityX * 0.05,
-      });
-      pullY.value = withSpring(0, {
-        ...SNAPPY_SPRING,
-        velocity: e.velocityY * 0.05,
-      });
-    });
-
-  // Tap gesture for immediate visual feedback (bulge at touch point)
-  const tapGesture = Gesture.Tap()
-    .enabled(interactive)
-    .onStart((e) => {
-      'worklet';
-      touchX.value = e.x;
-      touchY.value = e.y;
-      isDragging.value = 0.5; // Partial press effect
-    })
-    .onEnd(() => {
-      'worklet';
-      isDragging.value = withSpring(0, { damping: 25, stiffness: 200 });
-    });
-
-  // Combine gestures - tap and pan work together
-  const gesture = Gesture.Simultaneous(tapGesture, panGesture);
-
-  // Combined uniforms including touch data
+  // Single useDerivedValue with worklet directive to avoid nested derived value crashes
+  // The 'worklet' directive ensures this runs on the UI thread safely
   const uniforms = useDerivedValue(() => {
     'worklet';
+    // Calculate adjusted time that doesn't include background time
+    const adjustedTime = (clock.value - timeOffset.value) / 1000;
     return {
-      uTime: smoothTime.value / 1000,
+      uTime: adjustedTime,
       uIntensity: safeIntensity.value,
       uIsRecording: isRecording ? 1 : 0,
       uResolution: [size, size] as [number, number],
-      // Touch uniforms for shader deformation
-      uPullOffset: [pullX.value, pullY.value] as [number, number],
-      uTouchPos: [touchX.value / size, touchY.value / size] as [number, number],
-      uIsDragging: isDragging.value,
     };
-  });
+  }, [clock, timeOffset, safeIntensity, isRecording, size]);
 
   return (
-    <View style={[styles.wrapper, { width: size, height: size }]}>
-      <View style={[styles.container, { width: size, height: size }]}>
-        <Canvas style={{ width: size, height: size }}>
-          <Fill>
-            <Shader source={skslSource} uniforms={uniforms} />
-          </Fill>
-        </Canvas>
-      </View>
-      {/* Touch overlay - sits on top of canvas to receive all gestures */}
-      <GestureDetector gesture={gesture}>
-        <Animated.View style={[styles.touchOverlay, { width: size, height: size }]} />
-      </GestureDetector>
+    <View style={[styles.container, { width: size, height: size }]}>
+      <Canvas style={{ width: size, height: size }}>
+        <Fill>
+          <Shader source={skslSource} uniforms={uniforms} />
+        </Fill>
+      </Canvas>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  wrapper: {
-    position: 'relative',
-  },
   container: {
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'visible',
-  },
-  touchOverlay: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    backgroundColor: 'transparent',
   },
 });
