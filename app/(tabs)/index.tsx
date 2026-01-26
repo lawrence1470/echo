@@ -28,6 +28,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import Orb from '@/components/Orb';
 import LivingBorder from '@/components/LivingBorder';
 import ShimmeringText from '@/components/ShimmeringText';
+import Svg, { Circle } from 'react-native-svg';
 
 // ============================================================================
 // LAYOUT CONSTANTS
@@ -80,6 +81,7 @@ interface DiaryEntry {
   sentiment_score: number | null;
   sentiment_label: string | null;
   sentiment_emotions: { emotion: string; confidence: number }[] | null;
+  duration_ms: number | null;
 }
 
 interface EntryCardProps {
@@ -87,6 +89,7 @@ interface EntryCardProps {
   index: number;
   scrollY: SharedValue<number>;
   onPress: () => void;
+  goalMinutes: number | null;
 }
 
 type TimeFilter = 'week' | 'month';
@@ -95,6 +98,9 @@ interface Period {
   label: string;
   start: Date;
   end: Date;
+  entryCount: number;
+  daysWithEntries: number;
+  totalDays: number;
 }
 
 // ============================================================================
@@ -140,8 +146,14 @@ function formatMonthLabel(date: Date): string {
   return date.toLocaleDateString('en-US', { month: 'long' }).toUpperCase();
 }
 
-function generatePeriods(filter: TimeFilter, count: number = 5): Period[] {
-  const periods: Period[] = [];
+interface BasePeriod {
+  label: string;
+  start: Date;
+  end: Date;
+}
+
+function generateBasePeriods(filter: TimeFilter, count: number = 5): BasePeriod[] {
+  const periods: BasePeriod[] = [];
   const now = new Date();
 
   for (let i = 0; i < count; i++) {
@@ -167,6 +179,29 @@ function generatePeriods(filter: TimeFilter, count: number = 5): Period[] {
   return periods;
 }
 
+function getEntryStatsInPeriod(entries: DiaryEntry[], start: Date, end: Date): { count: number; uniqueDays: number } {
+  const entriesInPeriod = entries.filter(e => {
+    if (!e.created_at) return false;
+    const entryDate = new Date(e.created_at);
+    return entryDate >= start && entryDate <= end;
+  });
+
+  // Count unique days with entries
+  const uniqueDays = new Set(
+    entriesInPeriod.map(e => {
+      const d = new Date(e.created_at!);
+      return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+    })
+  ).size;
+
+  return { count: entriesInPeriod.length, uniqueDays };
+}
+
+function getDaysInPeriod(start: Date, end: Date): number {
+  const diffTime = Math.abs(end.getTime() - start.getTime());
+  return Math.ceil(diffTime / (1000 * 60 * 60 * 24)) + 1;
+}
+
 // ============================================================================
 // COMPONENTS
 // ============================================================================
@@ -188,6 +223,54 @@ function YearIndicator({ year }: YearIndicatorProps) {
     >
       {year}
     </Animated.Text>
+  );
+}
+
+interface ProgressRingProps {
+  progress: number; // 0 to 1
+  size?: number;
+  strokeWidth?: number;
+  color?: string;
+  backgroundColor?: string;
+}
+
+function ProgressRing({
+  progress,
+  size = 18,
+  strokeWidth = 2.5,
+  color = Colors.gray[600],
+  backgroundColor = Colors.gray[200],
+}: ProgressRingProps) {
+  const radius = (size - strokeWidth) / 2;
+  const circumference = 2 * Math.PI * radius;
+  const strokeDashoffset = circumference * (1 - Math.min(Math.max(progress, 0), 1));
+
+  return (
+    <Svg width={size} height={size}>
+      {/* Background circle */}
+      <Circle
+        cx={size / 2}
+        cy={size / 2}
+        r={radius}
+        stroke={backgroundColor}
+        strokeWidth={strokeWidth}
+        fill="none"
+      />
+      {/* Progress arc */}
+      <Circle
+        cx={size / 2}
+        cy={size / 2}
+        r={radius}
+        stroke={color}
+        strokeWidth={strokeWidth}
+        fill="none"
+        strokeDasharray={circumference}
+        strokeDashoffset={strokeDashoffset}
+        strokeLinecap="round"
+        rotation={-90}
+        origin={`${size / 2}, ${size / 2}`}
+      />
+    </Svg>
   );
 }
 
@@ -288,26 +371,47 @@ function TimeFilterHeader({
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.periodsContainer}
         >
-          {periods.map((period, index) => (
-            <TouchableOpacity
-              key={period.label}
-              onPress={() => handlePeriodSelect(index)}
-              activeOpacity={0.7}
-              style={[
-                styles.periodTab,
-                selectedPeriodIndex === index && styles.periodTabActive,
-              ]}
-            >
-              <Text
+          {periods.map((period, index) => {
+            const isSelected = selectedPeriodIndex === index;
+            const isEmpty = period.entryCount === 0;
+            const progress = period.totalDays > 0 ? period.daysWithEntries / period.totalDays : 0;
+            return (
+              <TouchableOpacity
+                key={period.label}
+                onPress={() => handlePeriodSelect(index)}
+                activeOpacity={0.7}
                 style={[
-                  styles.periodTabText,
-                  selectedPeriodIndex === index && styles.periodTabTextActive,
+                  styles.periodTab,
+                  isSelected && styles.periodTabActive,
+                  isEmpty && !isSelected && styles.periodTabEmpty,
                 ]}
               >
-                {period.label}
-              </Text>
-            </TouchableOpacity>
-          ))}
+                <View style={styles.periodTabContent}>
+                  <ProgressRing
+                    progress={progress}
+                    size={16}
+                    strokeWidth={2}
+                    color={isSelected ? Colors.gray[50] : (isEmpty ? Colors.gray[300] : Colors.gray[500])}
+                    backgroundColor={isSelected ? 'rgba(255,255,255,0.3)' : Colors.gray[200]}
+                  />
+                  <Text
+                    style={[
+                      styles.periodTabText,
+                      isSelected && styles.periodTabTextActive,
+                      isEmpty && !isSelected && styles.periodTabTextEmpty,
+                    ]}
+                  >
+                    {period.label}
+                    {period.entryCount > 0 && (
+                      <Text style={isSelected ? styles.periodCountActive : styles.periodCount}>
+                        {' · '}{period.entryCount}
+                      </Text>
+                    )}
+                  </Text>
+                </View>
+              </TouchableOpacity>
+            );
+          })}
         </ScrollView>
       </View>
     </View>
@@ -490,7 +594,7 @@ function formatEmotions(
   return topEmotions.join(', ');
 }
 
-function EntryCard({ entry, index, scrollY, onPress }: EntryCardProps) {
+function EntryCard({ entry, index, scrollY, onPress, goalMinutes }: EntryCardProps) {
   const pressed = useSharedValue(1);
 
   const animatedStyle = useAnimatedStyle(() => {
@@ -551,6 +655,13 @@ function EntryCard({ entry, index, scrollY, onPress }: EntryCardProps) {
     ? entry.transcription.split(/\s+/).filter(Boolean).length
     : 0;
 
+  // Calculate progress towards goal
+  const durationMinutes = entry.duration_ms ? entry.duration_ms / 1000 / 60 : 0;
+  const goalProgress = goalMinutes && goalMinutes > 0
+    ? Math.min(durationMinutes / goalMinutes, 1)
+    : null;
+  const metGoal = goalProgress !== null && goalProgress >= 1;
+
   return (
     <AnimatedPressable
       onPressIn={handlePressIn}
@@ -558,6 +669,24 @@ function EntryCard({ entry, index, scrollY, onPress }: EntryCardProps) {
       onPress={handlePress}
       style={[styles.card, animatedStyle]}
     >
+      {/* Goal progress ring - top right corner */}
+      {goalProgress !== null && (
+        <View style={styles.goalProgress}>
+          <ProgressRing
+            progress={goalProgress}
+            size={24}
+            strokeWidth={2.5}
+            color={metGoal ? Colors.gray[700] : Colors.gray[400]}
+            backgroundColor={Colors.gray[200]}
+          />
+          {metGoal && (
+            <View style={styles.goalCheckmark}>
+              <Ionicons name="checkmark" size={11} color={Colors.gray[700]} />
+            </View>
+          )}
+        </View>
+      )}
+
       {/* Top row: date + emotions */}
       <View style={styles.topRow}>
         <Text style={styles.dateText}>{relativeTime}</Text>
@@ -594,6 +723,7 @@ export default function EntriesScreen() {
   const [loading, setLoading] = useState(true);
   const [currentYear, setCurrentYear] = useState<number | null>(null);
   const previousYearRef = useRef<number | null>(null);
+  const [goalMinutes, setGoalMinutes] = useState<number | null>(null);
 
   // Time filter state
   const [timeFilter, setTimeFilter] = useState<TimeFilter>('week');
@@ -606,8 +736,20 @@ export default function EntriesScreen() {
     setInsightCache(prev => ({ ...prev, [key]: value }));
   }, []);
 
-  // Generate periods based on filter type
-  const periods = useMemo(() => generatePeriods(timeFilter, 5), [timeFilter]);
+  // Generate periods based on filter type with entry counts and progress
+  const periods = useMemo(() => {
+    const basePeriods = generateBasePeriods(timeFilter, 5);
+    return basePeriods.map(p => {
+      const stats = getEntryStatsInPeriod(entries, p.start, p.end);
+      const totalDays = timeFilter === 'week' ? 7 : getDaysInPeriod(p.start, p.end);
+      return {
+        ...p,
+        entryCount: stats.count,
+        daysWithEntries: stats.uniqueDays,
+        totalDays,
+      };
+    });
+  }, [timeFilter, entries]);
 
   // Filter entries by selected period
   const filteredEntries = useMemo(() => {
@@ -712,11 +854,19 @@ export default function EntriesScreen() {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) return;
 
-      const entriesResult = await supabase
-        .from('diary_entries')
-        .select('*')
-        .eq('user_id', session.user.id)
-        .order('created_at', { ascending: false });
+      // Fetch entries and user goal in parallel
+      const [entriesResult, goalResult] = await Promise.all([
+        supabase
+          .from('diary_entries')
+          .select('*')
+          .eq('user_id', session.user.id)
+          .order('created_at', { ascending: false }),
+        supabase
+          .from('user_goals')
+          .select('minutes_per_session')
+          .eq('user_id', session.user.id)
+          .single(),
+      ]);
 
       if (entriesResult.error) {
         Sentry.captureException(entriesResult.error, {
@@ -731,6 +881,11 @@ export default function EntriesScreen() {
           setCurrentYear(firstYear);
           previousYearRef.current = firstYear;
         }
+      }
+
+      // Set user's goal (null if not set or error)
+      if (goalResult.data?.minutes_per_session) {
+        setGoalMinutes(goalResult.data.minutes_per_session);
       }
 
       setLoading(false);
@@ -847,6 +1002,7 @@ export default function EntriesScreen() {
                 index={index}
                 scrollY={scrollY}
                 onPress={() => handleEntryPress(entry.id)}
+                goalMinutes={goalMinutes}
               />
             </View>
           ))}
@@ -964,6 +1120,11 @@ const styles = StyleSheet.create({
     minHeight: 36,
     justifyContent: 'center',
   },
+  periodTabContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xs,
+  },
   periodTabActive: {
     backgroundColor: Brand.accent,
   },
@@ -974,6 +1135,22 @@ const styles = StyleSheet.create({
     letterSpacing: 0.3,
   },
   periodTabTextActive: {
+    color: Colors.gray[50],
+  },
+  periodTabEmpty: {
+    opacity: 0.5,
+  },
+  periodTabTextEmpty: {
+    color: Colors.gray[400],
+  },
+  periodCount: {
+    fontFamily: Typography.mono.regular,
+    fontSize: Typography.size.xs,
+    color: Brand.textMuted,
+  },
+  periodCountActive: {
+    fontFamily: Typography.mono.regular,
+    fontSize: Typography.size.xs,
     color: Colors.gray[50],
   },
   insightCard: {
@@ -1019,6 +1196,18 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.md,
     justifyContent: 'center',
     gap: 6,
+  },
+  goalProgress: {
+    position: 'absolute',
+    top: Spacing.sm,
+    right: Spacing.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  goalCheckmark: {
+    position: 'absolute',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   topRow: {
     flexDirection: 'row',
