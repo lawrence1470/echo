@@ -4,10 +4,13 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSharedValue, withSpring } from 'react-native-reanimated';
+import * as Haptics from 'expo-haptics';
 import { Brand, Typography, Spacing, BorderRadius, Colors } from '@/constants/theme';
 import Orb from '@/components/Orb';
 import OrbResponse from '@/components/OrbResponse';
+import LiveWaveform from '@/components/LiveWaveform';
 import { OrbStage } from '@/components/OrbResponseLoader';
+import { EntryTextEditor } from '@/components/EntryTextEditor';
 import {
   SpeechInput,
   SpeechInputRecordButton,
@@ -29,6 +32,8 @@ import { useUserGoal } from '@/hooks/useUserGoal';
 import { useConversationalSession } from '@/hooks/useConversationalSession';
 import { supabase } from '@/lib/supabase';
 import { Sentry } from '@/lib/sentry';
+
+type ViewMode = 'orb' | 'text';
 
 const SUPABASE_URL = process.env.EXPO_PUBLIC_SUPABASE_URL;
 
@@ -64,10 +69,14 @@ export default function RecordScreen() {
   // Track transcription text
   const [transcription, setTranscription] = useState('');
 
+  // View mode toggle (orb view vs text editor view)
+  const [viewMode, setViewMode] = useState<ViewMode>('orb');
+
   // Conversational session state for follow-up questions
   const conversationalSession = useConversationalSession();
   const [orbStage, setOrbStage] = useState<OrbStage>('idle');
   const [orbResponse, setOrbResponse] = useState<string | null>(null);
+  const [responseAnimated, setResponseAnimated] = useState(false);
 
   // Shared value for orb intensity (updated from audio level)
   const intensity = useSharedValue(0);
@@ -171,9 +180,16 @@ export default function RecordScreen() {
     // Set final stage and response based on result
     // Using result directly instead of relying only on callback
     if (result.followUp) {
+      setResponseAnimated(false); // Reset animation flag for new response
       setOrbResponse(result.followUp);
       setOrbStage('complete');
       console.log('✅ Set orbStage to complete with response');
+    } else if (result.transcription && result.transcription.trim().length < 10 && shouldGenerateFollowUp) {
+      // Transcription too short for follow-up - show friendly prompt
+      setResponseAnimated(false); // Reset animation flag for new response
+      setOrbResponse("Tell me more—I'd love to dig deeper with you.");
+      setOrbStage('complete');
+      console.log('💬 Transcription too short, showing prompt to say more');
     } else {
       setOrbStage('idle');
       console.log('⚪ Set orbStage to idle (no follow-up)');
@@ -185,6 +201,7 @@ export default function RecordScreen() {
   // Handle orb response animation complete
   const handleResponseComplete = useCallback(() => {
     console.log('✨ Orb response animation complete');
+    setResponseAnimated(true);
     // Keep the response visible until next recording starts
   }, []);
 
@@ -448,65 +465,116 @@ export default function RecordScreen() {
             <Ionicons name="chevron-down" size={14} color={Brand.textMuted} />
           </Pressable>
 
-          {hasContent ? (
-            <Pressable onPress={saveEntry} disabled={isSaving || isRecording || isTranscribing} style={styles.saveButton}>
-              {isSaving ? (
-                <ActivityIndicator size="small" color={Brand.text} />
-              ) : (
-                <Text style={[styles.saveButtonText, (isRecording || isTranscribing) && styles.saveButtonTextDisabled]}>Save</Text>
-              )}
+          {/* Right side: View toggle + Save */}
+          <View style={styles.headerActions}>
+            {/* View toggle button - always visible */}
+            <Pressable
+              onPress={() => {
+                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                  setViewMode(viewMode === 'orb' ? 'text' : 'orb');
+                }}
+              style={[
+                styles.viewToggleButton,
+                (isRecording || isTranscribing) && styles.viewToggleButtonDisabled,
+              ]}
+              disabled={isRecording || isTranscribing}
+            >
+              <Ionicons
+                name={viewMode === 'orb' ? 'document-text-outline' : 'radio-button-on-outline'}
+                size={22}
+                color={(isRecording || isTranscribing) ? Brand.textMuted : Brand.text}
+              />
             </Pressable>
-          ) : (
-            <View style={styles.placeholder} />
-          )}
+
+            {hasContent ? (
+              <Pressable
+                onPress={saveEntry}
+                disabled={isSaving || isRecording || isTranscribing}
+                style={[styles.saveButton, (isRecording || isTranscribing) && styles.saveButtonDisabled]}
+              >
+                {isSaving ? (
+                  <ActivityIndicator size="small" color={Brand.buttonPrimaryText} />
+                ) : (
+                  <Text style={[styles.saveButtonText, (isRecording || isTranscribing) && styles.saveButtonTextDisabled]}>Save</Text>
+                )}
+              </Pressable>
+            ) : (
+              <View style={styles.placeholder} />
+            )}
+          </View>
         </View>
 
         {/* Main content area */}
         <View style={styles.contentArea}>
-          {/* Orb - always visible, interactive for drag/pull */}
-          <View style={styles.orbContainer} pointerEvents="box-none">
-            <Orb intensity={intensity} size={280} isRecording={isRecording} />
-          </View>
+          {viewMode === 'orb' ? (
+            <>
+              {/* Orb - always visible, interactive for drag/pull */}
+              <View style={styles.orbContainer} pointerEvents="box-none">
+                <Orb intensity={intensity} size={320} isRecording={isRecording} orbStage={orbStage} />
+              </View>
 
-          {/* Orb Response - shows transcribing/thinking states and follow-up questions */}
-          {isGranted && (
-            <OrbResponse
-              stage={orbStage}
-              responseText={orbResponse}
-              onResponseComplete={handleResponseComplete}
-            />
-          )}
+              {/* Live Waveform - audio visualization below orb */}
+              <LiveWaveform
+                intensity={intensity}
+                active={isRecording}
+                processing={isTranscribing || isThinking}
+                height={24}
+                barColor={Colors.gray[500]}
+                style={styles.waveform}
+              />
 
-          {/* ScrubBar - shows session progress toward goal */}
-          {isGranted && (
-            <View style={styles.scrubBarContainer}>
-              <ScrubBar duration={targetDurationMs} value={totalSessionTime}>
-                <ScrubBarTrack>
-                  <ScrubBarProgress />
-                </ScrubBarTrack>
-                <View style={styles.scrubBarLabels}>
-                  <ScrubBarTimeLabel type="current" />
-                  <ScrubBarTimeLabel type="duration" />
+              {/* Orb Response - shows transcribing/thinking states and follow-up questions */}
+              {isGranted && (
+                <OrbResponse
+                  stage={orbStage}
+                  responseText={orbResponse}
+                  onResponseComplete={handleResponseComplete}
+                  skipAnimation={responseAnimated}
+                />
+              )}
+
+              {/* ScrubBar - shows session progress toward goal */}
+              {isGranted && (
+                <View style={styles.scrubBarContainer}>
+                  <ScrubBar duration={targetDurationMs} value={totalSessionTime}>
+                    <ScrubBarTrack>
+                      <ScrubBarProgress />
+                    </ScrubBarTrack>
+                    <View style={styles.scrubBarLabels}>
+                      <ScrubBarTimeLabel type="current" />
+                      <ScrubBarTimeLabel type="duration" />
+                    </View>
+                  </ScrubBar>
                 </View>
-              </ScrubBar>
-            </View>
-          )}
+              )}
 
-          {/* Microphone permission prompt - shown when permission not granted */}
-          {!isGranted && !isChecking && (
-            <MicrophonePermissionPrompt
-              status={permissionStatus === 'denied' ? 'denied' : 'undetermined'}
-              onRequestPermission={requestPermission}
-              onOpenSettings={openSettings}
+              {/* Microphone permission prompt - shown when permission not granted */}
+              {!isGranted && !isChecking && (
+                <MicrophonePermissionPrompt
+                  status={permissionStatus === 'denied' ? 'denied' : 'undetermined'}
+                  onRequestPermission={requestPermission}
+                  onOpenSettings={openSettings}
+                />
+              )}
+
+              {/* Prompt text - only when no content and not recording and permission granted */}
+              {isGranted && !hasContent && !isRecording && !isTranscribing && (
+                <View style={styles.promptContainer}>
+                  <Text style={styles.prompt}>What's on your mind?</Text>
+                  <Text style={styles.subtitle}>Tap the button below to start recording</Text>
+                </View>
+              )}
+            </>
+          ) : (
+            /* Text Editor View */
+            <EntryTextEditor
+              value={transcription}
+              onChangeText={setTranscription}
+              editable={!isRecording && !isTranscribing}
+              placeholder="Start speaking to add your thoughts, or type here..."
+              isRecording={isRecording}
+              durationMillis={durationMillis}
             />
-          )}
-
-          {/* Prompt text - only when no content and not recording and permission granted */}
-          {isGranted && !hasContent && !isRecording && !isTranscribing && (
-            <View style={styles.promptContainer}>
-              <Text style={styles.prompt}>What's on your mind?</Text>
-              <Text style={styles.subtitle}>Tap the button below to start recording</Text>
-            </View>
           )}
         </View>
 
@@ -558,17 +626,36 @@ const styles = StyleSheet.create({
   placeholder: {
     width: 44,
   },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xs,
+  },
+  viewToggleButton: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  viewToggleButtonDisabled: {
+    opacity: 0.4,
+  },
   saveButton: {
-    paddingVertical: Spacing.xs,
+    backgroundColor: Brand.buttonPrimary,
+    paddingVertical: Spacing.sm,
     paddingHorizontal: Spacing.md,
+    borderRadius: BorderRadius.full,
+  },
+  saveButtonDisabled: {
+    backgroundColor: Colors.gray[300],
   },
   saveButtonText: {
     fontFamily: Typography.family.semibold,
-    fontSize: Typography.size.base,
-    color: Brand.text,
+    fontSize: Typography.size.sm,
+    color: Brand.buttonPrimaryText,
   },
   saveButtonTextDisabled: {
-    color: Brand.textMuted,
+    color: Colors.gray[500],
   },
   categoryChip: {
     flexDirection: 'row',
@@ -599,6 +686,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: Spacing.xs,
+  },
+  waveform: {
+    marginTop: -Spacing.xl,
+    width: 100,
+    alignSelf: 'center',
   },
   scrubBarContainer: {
     width: '100%',

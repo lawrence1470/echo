@@ -38,6 +38,83 @@ export type Database = {
         }
         Relationships: []
       }
+      commitments: {
+        Row: {
+          completed_at: string | null
+          content: string
+          created_at: string | null
+          entry_id: string | null
+          id: string
+          status: string
+          user_id: string
+        }
+        Insert: {
+          completed_at?: string | null
+          content: string
+          created_at?: string | null
+          entry_id?: string | null
+          id?: string
+          status?: string
+          user_id: string
+        }
+        Update: {
+          completed_at?: string | null
+          content?: string
+          created_at?: string | null
+          entry_id?: string | null
+          id?: string
+          status?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "commitments_entry_id_fkey"
+            columns: ["entry_id"]
+            isOneToOne: false
+            referencedRelation: "diary_entries"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      completed_prompts: {
+        Row: {
+          completed_at: string | null
+          entry_id: string | null
+          id: string
+          prompt_id: string
+          user_id: string
+        }
+        Insert: {
+          completed_at?: string | null
+          entry_id?: string | null
+          id?: string
+          prompt_id: string
+          user_id: string
+        }
+        Update: {
+          completed_at?: string | null
+          entry_id?: string | null
+          id?: string
+          prompt_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "completed_prompts_entry_id_fkey"
+            columns: ["entry_id"]
+            isOneToOne: false
+            referencedRelation: "diary_entries"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "completed_prompts_prompt_id_fkey"
+            columns: ["prompt_id"]
+            isOneToOne: false
+            referencedRelation: "guided_prompts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       diary_entries: {
         Row: {
           audio_path: string | null
@@ -45,6 +122,8 @@ export type Database = {
           created_at: string | null
           duration_ms: number | null
           id: string
+          is_guided: boolean | null
+          prompt_id: string | null
           sentiment_analysis_method: string | null
           sentiment_analyzed_at: string | null
           sentiment_emotions: Json | null
@@ -60,6 +139,8 @@ export type Database = {
           created_at?: string | null
           duration_ms?: number | null
           id?: string
+          is_guided?: boolean | null
+          prompt_id?: string | null
           sentiment_analysis_method?: string | null
           sentiment_analyzed_at?: string | null
           sentiment_emotions?: Json | null
@@ -75,6 +156,8 @@ export type Database = {
           created_at?: string | null
           duration_ms?: number | null
           id?: string
+          is_guided?: boolean | null
+          prompt_id?: string | null
           sentiment_analysis_method?: string | null
           sentiment_analyzed_at?: string | null
           sentiment_emotions?: Json | null
@@ -84,7 +167,15 @@ export type Database = {
           transcription?: string | null
           user_id?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "diary_entries_prompt_id_fkey"
+            columns: ["prompt_id"]
+            isOneToOne: false
+            referencedRelation: "guided_prompts"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       entry_personality_analysis: {
         Row: {
@@ -177,6 +268,51 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      guided_prompts: {
+        Row: {
+          created_at: string | null
+          depth_tier: number | null
+          description: string
+          entries_required: number | null
+          icon: string
+          id: string
+          phase: string
+          questions: Json
+          streak_required: number | null
+          title: string
+          topics: string[] | null
+          updated_at: string | null
+        }
+        Insert: {
+          created_at?: string | null
+          depth_tier?: number | null
+          description: string
+          entries_required?: number | null
+          icon?: string
+          id: string
+          phase?: string
+          questions?: Json
+          streak_required?: number | null
+          title: string
+          topics?: string[] | null
+          updated_at?: string | null
+        }
+        Update: {
+          created_at?: string | null
+          depth_tier?: number | null
+          description?: string
+          entries_required?: number | null
+          icon?: string
+          id?: string
+          phase?: string
+          questions?: Json
+          streak_required?: number | null
+          title?: string
+          topics?: string[] | null
+          updated_at?: string | null
+        }
+        Relationships: []
       }
       otp_codes: {
         Row: {
@@ -477,6 +613,57 @@ export type Database = {
         }
         Relationships: []
       }
+      user_profiles: {
+        Row: {
+          created_at: string | null
+          current_phase: string
+          current_streak: number | null
+          focus_area: string | null
+          id: string
+          last_entry_date: string | null
+          longest_streak: number | null
+          name: string | null
+          onboarding_completed_at: string | null
+          personality: string
+          phase_transition_date: string | null
+          total_entries: number | null
+          updated_at: string | null
+          user_id: string
+        }
+        Insert: {
+          created_at?: string | null
+          current_phase?: string
+          current_streak?: number | null
+          focus_area?: string | null
+          id?: string
+          last_entry_date?: string | null
+          longest_streak?: number | null
+          name?: string | null
+          onboarding_completed_at?: string | null
+          personality?: string
+          phase_transition_date?: string | null
+          total_entries?: number | null
+          updated_at?: string | null
+          user_id: string
+        }
+        Update: {
+          created_at?: string | null
+          current_phase?: string
+          current_streak?: number | null
+          focus_area?: string | null
+          id?: string
+          last_entry_date?: string | null
+          longest_streak?: number | null
+          name?: string | null
+          onboarding_completed_at?: string | null
+          personality?: string
+          phase_transition_date?: string | null
+          total_entries?: number | null
+          updated_at?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       monthly_transcription_summary: {
@@ -638,331 +825,33 @@ export const Constants = {
   },
 } as const
 
-// ============================================================================
-// Helper Types for Easier Usage
-// ============================================================================
-
-export type DiaryEntry = Tables<'diary_entries'>
-export type Category = Tables<'categories'>
-export type UserInsight = Tables<'user_insights'>
-export type EntryPersonalityAnalysisRow = Tables<'entry_personality_analysis'>
-export type PersonalityPortraitRow = Tables<'personality_portraits'>
-export type TopicCoverageRow = Tables<'topic_coverage'>
-export type TranscriptionUsage = Tables<'transcription_usage'>
-export type UserGoal = Tables<'user_goals'>
-
-// ============================================================================
-// API Response Types
-// ============================================================================
-
-export interface TranscribeAudioResponse {
-  success: boolean
-  transcription: string
-  entry?: DiaryEntry
-}
-
-export interface SendOtpResponse {
-  success: boolean
-  message?: string
-}
-
-export interface VerifyOtpResponse {
-  success: boolean
-  message?: string
-  token?: string
-}
-
-// Sentiment analysis types
-export interface SentimentEmotion {
-  emotion: string
-  confidence: number
-}
-
-export interface SentimentData {
-  score: number
-  label: 'positive' | 'negative' | 'neutral' | 'mixed'
-  emotions: SentimentEmotion[]
-}
-
-export interface SentimentAnalysisResponse {
-  success: boolean
-  sentiment?: SentimentData
-  method: 'assemblyai' | 'openai' | 'fallback'
-  error?: string
-}
-
-export interface GenerateInsightResponse {
-  success: boolean
-  insight?: string
-  entry_count?: number
-  dominant_sentiment?: string
-  top_emotions?: string[]
-  error?: string
-}
-
-// ============================================================================
-// Personality Analysis Types (Journal Portrait)
-// ============================================================================
-
-export type PersonalityTrait =
-  | 'openness'
-  | 'conscientiousness'
-  | 'extraversion'
-  | 'agreeableness'
-  | 'neuroticism'
-
-export type TraitDirection = 'high' | 'low'
-
-// Life topics that can be detected in journal entries
-export type LifeTopic =
-  | 'work'
-  | 'relationships'
-  | 'health'
-  | 'creativity'
-  | 'social'
-  | 'personal_growth'
-  | 'daily_life'
-  | 'emotions'
-  | 'family'
-  | 'finances'
-
-// Mapping of topics to the traits they typically reveal
-export const TOPIC_TRAIT_MAP: Record<LifeTopic, { primary: PersonalityTrait[]; secondary: PersonalityTrait[] }> = {
-  work: { primary: ['conscientiousness'], secondary: ['neuroticism', 'extraversion'] },
-  relationships: { primary: ['agreeableness', 'extraversion'], secondary: ['neuroticism'] },
-  health: { primary: ['conscientiousness'], secondary: ['neuroticism'] },
-  creativity: { primary: ['openness'], secondary: ['extraversion'] },
-  social: { primary: ['extraversion', 'agreeableness'], secondary: ['openness'] },
-  personal_growth: { primary: ['openness', 'conscientiousness'], secondary: [] },
-  daily_life: { primary: [], secondary: ['conscientiousness', 'neuroticism'] },
-  emotions: { primary: ['neuroticism'], secondary: ['agreeableness', 'openness'] },
-  family: { primary: ['agreeableness'], secondary: ['neuroticism', 'extraversion'] },
-  finances: { primary: ['conscientiousness'], secondary: ['neuroticism'] },
-}
-
-// Human-readable trait names and descriptions
-export const TRAIT_INFO: Record<PersonalityTrait, { name: string; description: string }> = {
-  openness: {
-    name: 'Openness to Experience',
-    description: 'Curiosity, creativity, and interest in new ideas',
-  },
-  conscientiousness: {
-    name: 'Conscientiousness',
-    description: 'Organization, discipline, and goal orientation',
-  },
-  extraversion: {
-    name: 'Extraversion',
-    description: 'Social energy, assertiveness, and enthusiasm',
-  },
-  agreeableness: {
-    name: 'Agreeableness',
-    description: 'Cooperation, empathy, and trust',
-  },
-  neuroticism: {
-    name: 'Emotional Sensitivity',
-    description: 'Depth of emotional response and awareness',
-  },
-}
-
-// Signal extracted from a single entry
-export interface TraitSignal {
-  direction: TraitDirection
-  confidence: number // 0.0 - 1.0
-  evidence: string   // Quote or summary from entry
-}
-
-// Per-entry personality analysis result
-export interface EntryPersonalityAnalysis {
-  id: string
-  entry_id: string
-  user_id: string
-  word_count: number
-  topics: LifeTopic[]
-
-  // Trait signals (undefined = no clear signal in this entry)
-  openness?: TraitSignal
-  conscientiousness?: TraitSignal
-  extraversion?: TraitSignal
-  agreeableness?: TraitSignal
-  neuroticism?: TraitSignal
-
-  values_expressed: string[]
-  coping_patterns: string[]
-  analyzed_at: string
-  analysis_version: string
-  prompt_version: string
-}
-
-// Aggregated trait portrait with confidence based on SIGNAL count (not entry count)
-export interface TraitPortrait {
-  score: number | null       // -1 to 1, null if insufficient data
-  confidence: number         // 0-5 dots based on signal count
-  signalCount: number        // Entries with signals for this trait
-  variance: number           // 0-1, high = contradictory signals
-  description: string | null // Human-readable pattern description (hedged language)
-}
-
-// Coverage gap suggestion
-export interface CoverageGap {
-  topic: LifeTopic
-  suggestion: string
-}
-
-// Topic coverage tracking
-export interface TopicCoverage {
-  topic: LifeTopic
-  entry_count: number
-  last_entry_at: string | null
-}
-
-// Accuracy rating for portrait feedback
-export type AccuracyRating = 'yes' | 'somewhat' | 'no'
-
-// Full personality portrait for a user
-export interface PersonalityPortrait {
-  id: string
-  user_id: string
-  total_entries_analyzed: number
-  topics_covered: LifeTopic[]
-
-  traits: {
-    openness: TraitPortrait
-    conscientiousness: TraitPortrait
-    extraversion: TraitPortrait
-    agreeableness: TraitPortrait
-    neuroticism: TraitPortrait
-  }
-
-  top_values: string[]
-  coping_patterns: string[]
-  coverage_gaps: CoverageGap[]
-
-  // Feedback fields
-  user_accuracy_rating: AccuracyRating | null
-  feedback_given_at: string | null
-
-  created_at: string
-  updated_at: string
-  last_entry_analyzed_at: string | null
-}
-
-// ============================================================================
-// Personality API Response Types
-// ============================================================================
-
-export interface AnalyzeEntryPersonalityResponse {
-  success: boolean
-  analysis?: {
-    topics: LifeTopic[]
-    traits: Partial<Record<PersonalityTrait, TraitSignal>>
-    values_expressed: string[]
-    coping_patterns: string[]
-  }
-  skipped?: boolean           // True if entry too short for analysis
-  minimum_words?: number      // Minimum words required
-  error?: string
-}
-
-export interface GetPortraitResponse {
-  success: boolean
-  portrait: PersonalityPortrait | null
-  insufficient_data: boolean
-  minimum_entries_needed: number
-  current_entry_count: number
-  message?: string            // Friendly message about data status
-  error?: string
-}
-
-export interface UpdatePortraitResponse {
-  success: boolean
-  portrait?: PersonalityPortrait
-  entries_processed: number
-  error?: string
-}
-
-// ============================================================================
-// Confidence Calculation Utilities
-// ============================================================================
-
-/**
- * Calculate confidence level (0-5 dots) from signal count
- * Per expert recommendation: based on SIGNALS, not entries
- */
-export function calculateTraitConfidence(signalCount: number, variance: number = 0): number {
-  let dots = 0
-  if (signalCount >= 15) dots = 5
-  else if (signalCount >= 10) dots = 4
-  else if (signalCount >= 6) dots = 3
-  else if (signalCount >= 3) dots = 2
-  else if (signalCount >= 1) dots = 1
-
-  // High variance = contradictory signals = reduce confidence
-  if (variance > 0.5 && dots > 1) {
-    dots -= 1
-  }
-
-  return dots
-}
-
-/**
- * Check if we have enough data to show a meaningful portrait
- * Requires at least 5 entries total with at least 1 trait having 2+ signals
- */
-export function hasMinimumPortraitData(portrait: PersonalityPortrait): boolean {
-  if (portrait.total_entries_analyzed < 5) return false
-
-  const hasAnyConfidentTrait = Object.values(portrait.traits).some(
-    (trait) => trait.signalCount >= 3
-  )
-
-  return hasAnyConfidentTrait
-}
-
-/**
- * Get human-readable confidence label
- */
-export function getConfidenceLabel(confidence: number): string {
-  switch (confidence) {
-    case 0: return 'No data yet'
-    case 1: return 'Very early'
-    case 2: return 'Emerging'
-    case 3: return 'Moderate'
-    case 4: return 'Good'
-    case 5: return 'Strong'
-    default: return 'Unknown'
-  }
-}
-
-// ============================================================================
-// Journaling Goal Types
-// ============================================================================
-
+// Journaling Goals
 export type GoalKey = 'quick' | 'focused' | 'deep';
 
 export interface JournalingGoal {
-  key: GoalKey;
   name: string;
-  minutesPerSession: number;
   tagline: string;
+  minutesPerSession: number;
+  entriesPerWeek: number;
 }
 
 export const JOURNALING_GOALS: Record<GoalKey, JournalingGoal> = {
   quick: {
-    key: 'quick',
-    name: 'Quick',
-    minutesPerSession: 5,
-    tagline: 'Capture thoughts on the go',
+    name: 'Quick Check-in',
+    tagline: 'Brief daily reflections',
+    minutesPerSession: 2,
+    entriesPerWeek: 5,
   },
   focused: {
-    key: 'focused',
-    name: 'Focused',
-    minutesPerSession: 10,
-    tagline: 'Balanced sessions for clarity',
+    name: 'Focused Reflection',
+    tagline: 'Deeper weekly insights',
+    minutesPerSession: 5,
+    entriesPerWeek: 3,
   },
   deep: {
-    key: 'deep',
-    name: 'Deep',
-    minutesPerSession: 15,
-    tagline: 'Extended exploration of thoughts',
+    name: 'Deep Dive',
+    tagline: 'Thorough self-exploration',
+    minutesPerSession: 10,
+    entriesPerWeek: 2,
   },
 };

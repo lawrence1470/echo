@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Text, StyleSheet, TextStyle } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { Colors, Typography } from '@/constants/theme';
@@ -12,21 +12,24 @@ interface TypewriterTextProps {
   onComplete?: () => void;
   /** Custom text style */
   style?: TextStyle;
+  /** Skip animation and show all text immediately */
+  skipAnimation?: boolean;
 }
 
 export default function TypewriterText({
   text,
-  wordDelayMs = 80,
+  wordDelayMs = 60,
   onComplete,
   style,
+  skipAnimation = false,
 }: TypewriterTextProps) {
   const words = text.split(' ').filter(Boolean);
-  const [visibleCount, setVisibleCount] = useState(0);
+  const [visibleCount, setVisibleCount] = useState(skipAnimation ? words.length : 0);
 
-  // Reset when text changes
+  // Reset when text changes (but respect skipAnimation)
   useEffect(() => {
-    setVisibleCount(0);
-  }, [text]);
+    setVisibleCount(skipAnimation ? words.length : 0);
+  }, [text, skipAnimation, words.length]);
 
   // Animate words appearing one by one
   useEffect(() => {
@@ -45,7 +48,7 @@ export default function TypewriterText({
       {words.slice(0, visibleCount).map((word, index) => (
         <Animated.Text
           key={`${word}-${index}`}
-          entering={FadeIn.duration(150)}
+          entering={FadeIn.duration(120)}
           style={styles.word}
         >
           {word}
@@ -64,7 +67,8 @@ const styles = StyleSheet.create({
   word: {
     fontFamily: Typography.family.regular,
     fontSize: Typography.size.base,
-    color: Colors.gray[700],
-    lineHeight: Typography.size.base * 1.5,
+    color: Colors.mono.ink,
+    lineHeight: Typography.size.base * 1.6,
+    letterSpacing: 0.2,
   },
 });

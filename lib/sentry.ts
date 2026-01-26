@@ -18,6 +18,12 @@ export const navigationIntegration = Sentry.reactNavigationIntegration({
 });
 
 export function initSentry() {
+  // Skip Sentry entirely in development
+  if (__DEV__) {
+    console.log('[Sentry] Disabled in development environment');
+    return;
+  }
+
   if (!SENTRY_DSN) {
     console.warn('[Sentry] DSN not configured, skipping initialization');
     return;
@@ -27,9 +33,9 @@ export function initSentry() {
     dsn: SENTRY_DSN,
     environment: getEnvironment(),
 
-    // Performance monitoring
-    tracesSampleRate: __DEV__ ? 1.0 : 0.2,
-    profilesSampleRate: __DEV__ ? 0.5 : 0.1,
+    // Performance monitoring (only runs in non-dev builds)
+    tracesSampleRate: 0.2,
+    profilesSampleRate: 0.1,
 
     // Integrations
     integrations: [navigationIntegration],
@@ -40,14 +46,6 @@ export function initSentry() {
     // Attach stack traces
     attachStacktrace: true,
 
-    // Don't send events in development (only log)
-    beforeSend(event) {
-      if (__DEV__) {
-        console.log('[Sentry] Event captured (dev):', event.message || event.exception?.values?.[0]?.value);
-        return null;
-      }
-      return event;
-    },
   });
 
   // Add EAS Update metadata

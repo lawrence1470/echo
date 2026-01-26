@@ -1,9 +1,7 @@
 import { useCallback } from 'react';
-import { View, Text, StyleSheet, ScrollView, Pressable, Dimensions } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Dimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
-import { Feather } from '@expo/vector-icons';
-import { Brand, Typography, Spacing, Colors } from '@/constants/theme';
+import { Brand, Typography, Spacing } from '@/constants/theme';
 import {
   PortraitHeader,
   TraitCard,
@@ -27,7 +25,6 @@ const TRAIT_ORDER: PersonalityTrait[] = [
 ];
 
 export default function ProfileScreen() {
-  const router = useRouter();
   const {
     portrait,
     loading: portraitLoading,
@@ -53,16 +50,6 @@ export default function ProfileScreen() {
       >
         <View style={styles.header}>
           <Text style={styles.title}>Profile</Text>
-          <Pressable
-            style={({ pressed }) => [
-              styles.settingsButton,
-              pressed && styles.settingsButtonPressed,
-            ]}
-            onPress={() => router.push('/settings')}
-            hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-          >
-            <Feather name="settings" size={22} color={Colors.gray[500]} />
-          </Pressable>
         </View>
 
         {/* Portrait Section */}
@@ -128,9 +115,6 @@ const styles = StyleSheet.create({
     paddingBottom: 120,
   },
   header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
     paddingHorizontal: Spacing.lg,
     paddingVertical: Spacing.md,
   },
@@ -138,17 +122,6 @@ const styles = StyleSheet.create({
     fontFamily: Typography.header.bold,
     fontSize: Typography.size['3xl'],
     color: Brand.text,
-  },
-  settingsButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Colors.gray[50],
-  },
-  settingsButtonPressed: {
-    backgroundColor: Colors.gray[100],
   },
   loadingContainer: {
     height: Dimensions.get('window').height - 200,

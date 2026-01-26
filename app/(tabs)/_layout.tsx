@@ -164,7 +164,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-around',
-    backgroundColor: Colors.gray[900],
+    backgroundColor: Colors.gray[800],
     paddingTop: 16,
     paddingBottom: SAFE_BOTTOM + 8,
     borderTopLeftRadius: 24,

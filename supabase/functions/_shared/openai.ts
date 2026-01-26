@@ -93,9 +93,9 @@ export async function callGrok(
     });
 
     if (!response.ok) {
-      const errorData = await response.json();
-      console.error('xAI API error:', errorData);
-      return { success: false, error: 'xAI API call failed' };
+      const errorText = await response.text();
+      console.error('xAI API error:', response.status, response.statusText, errorText);
+      return { success: false, error: `xAI API call failed: ${response.status} - ${errorText}` };
     }
 
     const data = await response.json() as ChatCompletionResponse;

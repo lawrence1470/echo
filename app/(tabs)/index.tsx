@@ -755,16 +755,11 @@ export default function EntriesScreen() {
   // Get the currently selected period for InsightSummary
   const selectedPeriod = periods[selectedPeriodIndex];
 
-  // Dynamic padding: bottom padding allows last item to snap to center position
-  // We need exactly enough space so the last item can be at scrollY = (n-1) * ITEM_TOTAL
-  // Calculate based on visible area below the slot position
-  const visibleAreaBelowSlot = SCREEN_HEIGHT - SLOT_POSITION - ITEM_HEIGHT;
+  // Content padding: 35% of screen height allows scrolling without excessive empty space
+  // (Original 50% was too much, ITEM_TOTAL was too little)
   const contentPadding = {
     paddingTop: SCREEN_HEIGHT * 0.02,
-    // Only add padding if we have entries, and limit to what's needed for centering
-    paddingBottom: filteredEntries.length > 0
-      ? Math.max(visibleAreaBelowSlot - ITEM_MARGIN, ITEM_TOTAL)
-      : Spacing.xl,
+    paddingBottom: filteredEntries.length > 0 ? SCREEN_HEIGHT * 0.35 : Spacing.xl,
   };
 
   return (

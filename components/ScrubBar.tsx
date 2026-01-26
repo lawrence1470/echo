@@ -1,9 +1,10 @@
-import { createContext, useContext, ReactNode } from 'react';
+import { createContext, useContext, ReactNode, useEffect } from 'react';
 import { View, Text, StyleSheet, ViewStyle, TextStyle } from 'react-native';
 import Animated, {
   useAnimatedStyle,
   withSpring,
   useDerivedValue,
+  useSharedValue,
 } from 'react-native-reanimated';
 import { Colors, Typography, Spacing, BorderRadius } from '@/constants/theme';
 
@@ -82,14 +83,22 @@ interface ScrubBarProgressProps {
 function ScrubBarProgress({ style }: ScrubBarProgressProps) {
   const { progress } = useScrubBarContext();
 
+  // Store progress as SharedValue to avoid useDerivedValue issues
+  const progressValue = useSharedValue(progress);
+
+  useEffect(() => {
+    progressValue.value = progress;
+  }, [progress]);
+
   // Animated width with spring for smooth updates
   const animatedProgress = useDerivedValue(() => {
-    return withSpring(progress, {
+    'worklet';
+    return withSpring(progressValue.value, {
       damping: 20,
       stiffness: 100,
       mass: 0.5,
     });
-  }, [progress]);
+  });
 
   const animatedStyle = useAnimatedStyle(() => {
     return {
@@ -110,13 +119,21 @@ interface ScrubBarThumbProps {
 function ScrubBarThumb({ style }: ScrubBarThumbProps) {
   const { progress } = useScrubBarContext();
 
+  // Store progress as SharedValue to avoid useDerivedValue issues
+  const progressValue = useSharedValue(progress);
+
+  useEffect(() => {
+    progressValue.value = progress;
+  }, [progress]);
+
   const animatedProgress = useDerivedValue(() => {
-    return withSpring(progress, {
+    'worklet';
+    return withSpring(progressValue.value, {
       damping: 20,
       stiffness: 100,
       mass: 0.5,
     });
-  }, [progress]);
+  });
 
   const animatedStyle = useAnimatedStyle(() => {
     return {

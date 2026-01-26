@@ -1,5 +1,5 @@
-import { useCallback, useState, useEffect } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Modal, ScrollView } from 'react-native';
+import { useCallback, useState, useEffect, useRef } from 'react';
+import { View, Text, StyleSheet, TouchableOpacity, Modal, ScrollView, TextInput, Keyboard, KeyboardAvoidingView, TouchableWithoutFeedback, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import Animated, { SlideInRight, SlideOutLeft, FadeOut } from 'react-native-reanimated';
@@ -11,8 +11,9 @@ import EncryptionAnimation from '@/components/EncryptionAnimation';
 import { Matrix, pulse } from '@/components/Matrix';
 import { AnimatedButton } from '@/components/AnimatedButton';
 import { GoalSelector } from '@/components/GoalSelector';
+import { PersonalitySelector } from '@/components/PersonalitySelector';
 import { useOnboardingStatus } from '@/contexts/OnboardingContext';
-import { Brand, Typography, Spacing, Colors } from '@/constants/theme';
+import { Brand, Typography, Spacing, Colors, BorderRadius } from '@/constants/theme';
 
 interface OnboardingStep {
   title: string;
@@ -21,6 +22,9 @@ interface OnboardingStep {
   showOrb?: boolean;
   showWaveform?: boolean;
   showEncryption?: boolean;
+  showNameInput?: boolean;
+  showFocusInput?: boolean;
+  showPersonalitySelection?: boolean;
   showGoalSelection?: boolean;
 }
 
@@ -46,6 +50,25 @@ const ONBOARDING_STEPS: OnboardingStep[] = [
       'Your conversations are encrypted and secure. This is your safe space to express yourself freely.',
     showEncryption: true,
   },
+  // Accountability setup steps
+  {
+    title: 'What should I call you?',
+    description:
+      'I\'ll use this to make our conversations feel more personal.',
+    showNameInput: true,
+  },
+  {
+    title: 'What\'s one area you want to work on?',
+    description:
+      'This helps me understand what matters most to you right now.',
+    showFocusInput: true,
+  },
+  {
+    title: 'Choose your accountability style',
+    description:
+      'How do you want me to check in on your commitments?',
+    showPersonalitySelection: true,
+  },
   {
     title: 'Set your journaling goal',
     description:
@@ -61,11 +84,22 @@ export default function OnboardingScreen() {
     selectedGoal,
     setSelectedGoal,
     saveGoalToSupabase,
+    userName,
+    setUserName,
+    focusArea,
+    setFocusArea,
+    personality,
+    setPersonality,
+    saveProfileToSupabase,
   } = useOnboardingStatus();
   const [currentStep, setCurrentStep] = useState(0);
   const [hasInitialized, setHasInitialized] = useState(false);
   const [isExiting, setIsExiting] = useState(false);
   const [showResearchModal, setShowResearchModal] = useState(false);
+
+  // Refs for text inputs
+  const nameInputRef = useRef<TextInput>(null);
+  const focusInputRef = useRef<TextInput>(null);
 
   // Skip entering animation on initial mount to avoid conflict with screen fade transition
   useEffect(() => {
@@ -76,8 +110,12 @@ export default function OnboardingScreen() {
   const isFirstStep = currentStep === 0;
   const isLastStep = currentStep === ONBOARDING_STEPS.length - 1;
   const isWelcomeStep = currentStep === 0;
-  const isGoalStep = ONBOARDING_STEPS[currentStep]?.showGoalSelection ?? false;
   const step = ONBOARDING_STEPS[currentStep];
+  const isGoalStep = step?.showGoalSelection ?? false;
+  const isNameStep = step?.showNameInput ?? false;
+  const isFocusStep = step?.showFocusInput ?? false;
+  const isPersonalityStep = step?.showPersonalitySelection ?? false;
+  const isInputStep = isNameStep || isFocusStep;
 
   const handleBack = useCallback(() => {
     if (!isFirstStep) {
@@ -86,6 +124,10 @@ export default function OnboardingScreen() {
   }, [isFirstStep]);
 
   const handleNext = useCallback(async () => {
+    // Save profile to Supabase when leaving the personality step
+    if (isPersonalityStep) {
+      await saveProfileToSupabase();
+    }
     if (isGoalStep) {
       // Save goal to Supabase before proceeding
       await saveGoalToSupabase();
@@ -95,7 +137,7 @@ export default function OnboardingScreen() {
       await new Promise((resolve) => setTimeout(resolve, 200));
       await markOnboardingComplete();
     }
-  }, [isLastStep, isGoalStep, markOnboardingComplete, saveGoalToSupabase]);
+  }, [isLastStep, isGoalStep, isPersonalityStep, markOnboardingComplete, saveGoalToSupabase, saveProfileToSupabase]);
 
   const handleSuccess = useCallback(() => {
     if (isLastStep) {
@@ -115,6 +157,11 @@ export default function OnboardingScreen() {
       exiting={isExiting ? FadeOut.duration(300) : undefined}
     >
       <SafeAreaView style={styles.container}>
+        <KeyboardAvoidingView
+          style={styles.keyboardAvoid}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        >
+        <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
         <View style={styles.content}>
         {/* Header with Back Button */}
         <View style={styles.header}>
@@ -142,15 +189,15 @@ export default function OnboardingScreen() {
         </View>
 
         {/* Content Area */}
-        <View style={[styles.contentArea, isGoalStep && styles.contentAreaGoal]}>
+        <View style={[styles.contentArea, (isGoalStep || isPersonalityStep) && styles.contentAreaGoal]}>
           <Animated.View
             key={currentStep}
             entering={hasInitialized ? SlideInRight.duration(300) : undefined}
             exiting={SlideOutLeft.duration(300)}
             style={styles.stepContent}
           >
-            {/* Visual Element - all elements normalized to 140px height */}
-            {!step.showGoalSelection && (
+            {/* Visual Element - only show for intro steps */}
+            {!step.showGoalSelection && !isInputStep && !isPersonalityStep && (
               <View style={styles.visualContainer}>
                 {isWelcomeStep ? (
                   <View style={styles.visualElement}>
@@ -204,7 +251,7 @@ export default function OnboardingScreen() {
             )}
 
             {/* Text Content */}
-            <View style={[styles.textContainer, step.showGoalSelection && styles.textContainerGoal]}>
+            <View style={[styles.textContainer, (step.showGoalSelection || isPersonalityStep) && styles.textContainerGoal]}>
               <Text style={styles.title}>{step.title}</Text>
               {step.description && (
                 <Text style={styles.description}>{step.description}</Text>
@@ -220,6 +267,53 @@ export default function OnboardingScreen() {
               )}
             </View>
 
+            {/* Name Input */}
+            {isNameStep && (
+              <View style={styles.inputContainer}>
+                <TextInput
+                  ref={nameInputRef}
+                  style={styles.textInput}
+                  placeholder="Your name or nickname"
+                  placeholderTextColor={Colors.gray[400]}
+                  value={userName}
+                  onChangeText={setUserName}
+                  autoFocus
+                  autoCapitalize="words"
+                  autoCorrect={false}
+                  returnKeyType="done"
+                  onSubmitEditing={Keyboard.dismiss}
+                />
+              </View>
+            )}
+
+            {/* Focus Area Input */}
+            {isFocusStep && (
+              <View style={styles.inputContainer}>
+                <TextInput
+                  ref={focusInputRef}
+                  style={[styles.textInput, styles.textInputMultiline]}
+                  placeholder="e.g., Managing stress, Building confidence, Career growth..."
+                  placeholderTextColor={Colors.gray[400]}
+                  value={focusArea}
+                  onChangeText={setFocusArea}
+                  autoFocus
+                  autoCapitalize="sentences"
+                  multiline
+                  numberOfLines={3}
+                  textAlignVertical="top"
+                  onSubmitEditing={Keyboard.dismiss}
+                />
+              </View>
+            )}
+
+            {/* Personality Selection */}
+            {isPersonalityStep && (
+              <PersonalitySelector
+                selected={personality}
+                onSelect={setPersonality}
+              />
+            )}
+
             {/* Goal Selection */}
             {step.showGoalSelection && (
               <GoalSelector
@@ -233,17 +327,24 @@ export default function OnboardingScreen() {
         {/* Bottom Navigation */}
         <View style={styles.bottomNav}>
           <AnimatedButton
-            idleText={isLastStep ? 'Get Started' : isGoalStep ? 'Set Goal' : isWelcomeStep ? 'Continue' : 'Next'}
-            loadingText={isLastStep ? 'Starting' : isGoalStep ? 'Saving' : 'Loading'}
+            idleText={
+              isLastStep ? 'Get Started' :
+              isGoalStep ? 'Set Goal' :
+              isPersonalityStep ? 'Save Profile' :
+              isWelcomeStep ? 'Continue' : 'Next'
+            }
+            loadingText={isLastStep ? 'Starting' : (isGoalStep || isPersonalityStep) ? 'Saving' : 'Loading'}
             successText={isLastStep ? "Let's go" : 'Done'}
             icon={isLastStep ? 'check' : 'arrow-right'}
             onPress={handleNext}
             onSuccess={handleSuccess}
-            instant={!isLastStep && !isGoalStep}
+            instant={!isLastStep && !isGoalStep && !isPersonalityStep}
             disabled={isGoalStep && !selectedGoal}
           />
         </View>
         </View>
+        </TouchableWithoutFeedback>
+        </KeyboardAvoidingView>
       </SafeAreaView>
 
       {/* Research Modal */}
@@ -320,6 +421,9 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: Brand.background,
+  },
+  keyboardAvoid: {
+    flex: 1,
   },
   content: {
     flex: 1,
@@ -408,6 +512,29 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     lineHeight: 24,
   },
+
+  // Input Styles
+  inputContainer: {
+    width: '100%',
+    paddingHorizontal: Spacing.md,
+    marginTop: Spacing.lg,
+  },
+  textInput: {
+    fontFamily: Typography.family.regular,
+    fontSize: Typography.size.lg,
+    color: Brand.text,
+    backgroundColor: Colors.gray[100],
+    borderRadius: BorderRadius.lg,
+    paddingHorizontal: Spacing.lg,
+    paddingVertical: Spacing.md,
+    textAlign: 'center',
+  },
+  textInputMultiline: {
+    textAlign: 'left',
+    minHeight: 100,
+    paddingTop: Spacing.md,
+  },
+
   bottomNav: {
     paddingBottom: Spacing.lg,
     paddingTop: Spacing.md,

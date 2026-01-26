@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="1024" height="1024" viewBox="0 0 1024 1024" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <!-- Background -->
+  <rect width="1024" height="1024" fill="#0A0A0A"/>
+
+  <!-- Outer glow -->
+  <defs>
+    <radialGradient id="outerGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="60%" stop-color="#0A0A0A" stop-opacity="0"/>
+      <stop offset="85%" stop-color="#3A3835" stop-opacity="0.15"/>
+      <stop offset="100%" stop-color="#0A0A0A" stop-opacity="0"/>
+    </radialGradient>
+
+    <!-- Core glow gradient -->
+    <radialGradient id="coreGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#F5F3F0" stop-opacity="1"/>
+      <stop offset="30%" stop-color="#D5D3D0" stop-opacity="0.8"/>
+      <stop offset="60%" stop-color="#8A8680" stop-opacity="0.4"/>
+      <stop offset="100%" stop-color="#3A3835" stop-opacity="0"/>
+    </radialGradient>
+
+    <!-- Cell gradient -->
+    <radialGradient id="cellGradient" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#8A8680" stop-opacity="0.6"/>
+      <stop offset="70%" stop-color="#5A5855" stop-opacity="0.3"/>
+      <stop offset="100%" stop-color="#3A3835" stop-opacity="0"/>
+    </radialGradient>
+
+    <!-- Ring gradient - darker to lighter around circumference -->
+    <linearGradient id="ringGradient" x1="50%" y1="0%" x2="50%" y2="100%">
+      <stop offset="0%" stop-color="#2A2825"/>
+      <stop offset="50%" stop-color="#4A4845"/>
+      <stop offset="100%" stop-color="#6A6865"/>
+    </linearGradient>
+
+    <!-- Inner fill gradient -->
+    <radialGradient id="innerFill" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#252320" stop-opacity="0.9"/>
+      <stop offset="70%" stop-color="#1A1815" stop-opacity="0.7"/>
+      <stop offset="100%" stop-color="#0F0E0D" stop-opacity="0.5"/>
+    </radialGradient>
+  </defs>
+
+  <!-- Ambient outer glow -->
+  <circle cx="512" cy="512" r="450" fill="url(#outerGlow)"/>
+
+  <!-- Main ring - outer -->
+  <circle cx="512" cy="512" r="380" stroke="url(#ringGradient)" stroke-width="18" fill="none" opacity="0.9"/>
+
+  <!-- Ring inner glow -->
+  <circle cx="512" cy="512" r="380" stroke="#5A5855" stroke-width="8" fill="none" opacity="0.3" filter="blur(4px)"/>
+
+  <!-- Inner fill area -->
+  <circle cx="512" cy="512" r="362" fill="url(#innerFill)"/>
+
+  <!-- Organic cells/blobs - arranged to suggest floating orbs inside -->
+  <!-- Cell 1 - Large, upper left -->
+  <ellipse cx="420" cy="430" rx="55" ry="50" fill="url(#cellGradient)" opacity="0.7"/>
+
+  <!-- Cell 2 - Medium, upper right -->
+  <ellipse cx="590" cy="400" rx="40" ry="38" fill="url(#cellGradient)" opacity="0.6"/>
+
+  <!-- Cell 3 - Small, right side -->
+  <ellipse cx="620" cy="520" rx="30" ry="28" fill="url(#cellGradient)" opacity="0.5"/>
+
+  <!-- Cell 4 - Medium, lower area -->
+  <ellipse cx="480" cy="600" rx="45" ry="40" fill="url(#cellGradient)" opacity="0.6"/>
+
+  <!-- Cell 5 - Small, left side -->
+  <ellipse cx="380" cy="550" rx="25" ry="23" fill="url(#cellGradient)" opacity="0.5"/>
+
+  <!-- Cell 6 - Tiny fragment, upper -->
+  <ellipse cx="530" cy="380" rx="18" ry="16" fill="url(#cellGradient)" opacity="0.4"/>
+
+  <!-- Cell 7 - Tiny fragment, lower right -->
+  <ellipse cx="580" cy="590" rx="20" ry="18" fill="url(#cellGradient)" opacity="0.4"/>
+
+  <!-- Cell 8 - Small, lower left -->
+  <ellipse cx="400" cy="620" rx="22" ry="20" fill="url(#cellGradient)" opacity="0.45"/>
+
+  <!-- Central bright core - the "eye" -->
+  <circle cx="512" cy="512" r="70" fill="url(#coreGlow)"/>
+
+  <!-- Core inner bright spot -->
+  <circle cx="512" cy="512" r="35" fill="#F5F3F0" opacity="0.9"/>
+
+  <!-- Core hotspot -->
+  <circle cx="512" cy="512" r="18" fill="#FFFFFF" opacity="0.95"/>
+</svg>

@@ -66,7 +66,7 @@ interface AudioRecordingResult {
 export function useAudioRecording(config: AudioRecordingConfig = {}): AudioRecordingResult {
   const [state, setState] = useState<RecordingState>('idle');
   const [durationMillis, setDurationMillis] = useState(0);
-  const [audioLevel, setAudioLevel] = useState(0);
+  const audioLevelRef = useRef(0); // Use ref instead of state to avoid re-renders
 
   const audioRecorder = useAudioRecorder(RECORDING_OPTIONS_WITH_METERING);
 
@@ -94,7 +94,6 @@ export function useAudioRecording(config: AudioRecordingConfig = {}): AudioRecor
     }
 
     const metering = recorderState.metering;
-    console.log('[AudioRecording] Metering value:', metering);
 
     if (metering !== undefined && metering !== null) {
       // metering is in dB (negative values, typically -160 to 0)
@@ -128,7 +127,7 @@ export function useAudioRecording(config: AudioRecordingConfig = {}): AudioRecor
         normalizedLevel * SMOOTHING_FACTOR;
 
       const finalLevel = smoothedLevelRef.current;
-      setAudioLevel(finalLevel);
+      audioLevelRef.current = finalLevel; // Update ref instead of state
       configRef.current.onAudioLevel?.(finalLevel);
     }
   }, [state, recorderState.metering]);
@@ -198,7 +197,7 @@ export function useAudioRecording(config: AudioRecordingConfig = {}): AudioRecor
         durationIntervalRef.current = null;
       }
 
-      setAudioLevel(0);
+      audioLevelRef.current = 0;
       smoothedLevelRef.current = 0;
 
       // Stop the recording
@@ -333,7 +332,7 @@ export function useAudioRecording(config: AudioRecordingConfig = {}): AudioRecor
         durationIntervalRef.current = null;
       }
 
-      setAudioLevel(0);
+      audioLevelRef.current = 0;
       setDurationMillis(0);
       smoothedLevelRef.current = 0;
 
@@ -368,7 +367,7 @@ export function useAudioRecording(config: AudioRecordingConfig = {}): AudioRecor
     isTranscribing: state === 'transcribing',
     isThinking: state === 'thinking',
     durationMillis,
-    audioLevel,
+    audioLevel: audioLevelRef.current, // Return ref value (for compatibility)
     startRecording,
     stopRecording,
     cancelRecording,

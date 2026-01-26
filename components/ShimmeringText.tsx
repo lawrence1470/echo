@@ -23,25 +23,35 @@ interface ShimmeringTextProps {
   fontSize?: number;
   /** Base text color (dimmer) */
   color?: string;
-  /** Shimmer highlight color (brighter) */
+  /** Shimmer highlight color (brighter) - defaults to warm accent */
   shimmerColor?: string;
   /** Duration of one shimmer cycle in ms */
   duration?: number;
   /** Container style (supports fontSize, color, marginBottom etc.) */
   style?: StyleProp<TextStyle>;
+  /** Font weight variant: 'regular' | 'medium' | 'semibold' */
+  fontWeight?: 'regular' | 'medium' | 'semibold';
 }
 
 /**
  * ShimmeringText - Animated gradient text effect using Skia.
  * Creates a smooth shimmer animation that sweeps across the text.
  */
+// Font file mappings for different weights
+const FONT_FILES = {
+  regular: require('@expo-google-fonts/space-grotesk/400Regular/SpaceGrotesk_400Regular.ttf'),
+  medium: require('@expo-google-fonts/space-grotesk/500Medium/SpaceGrotesk_500Medium.ttf'),
+  semibold: require('@expo-google-fonts/space-grotesk/600SemiBold/SpaceGrotesk_600SemiBold.ttf'),
+} as const;
+
 export default function ShimmeringText({
   text,
   fontSize: fontSizeProp = 16,
-  color: colorProp = Colors.gray[600],
-  shimmerColor = '#FFFFFF',
-  duration = 1200,
+  color: colorProp = Colors.mono.graphite,
+  shimmerColor = Colors.mono.ink,
+  duration = 1400,
   style,
+  fontWeight = 'medium',
 }: ShimmeringTextProps) {
   // Extract fontSize and color from style if provided
   const flatStyle = StyleSheet.flatten(style) as TextStyle | undefined;
@@ -60,11 +70,8 @@ export default function ShimmeringText({
     paddingLeft: flatStyle?.paddingLeft,
     paddingRight: flatStyle?.paddingRight,
   };
-  const font = useFont(
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    require('@expo-google-fonts/space-grotesk/400Regular/SpaceGrotesk_400Regular.ttf'),
-    fontSize
-  );
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const font = useFont(FONT_FILES[fontWeight], fontSize);
 
   // Animation progress (0 to 1)
   const progress = useSharedValue(0);

@@ -49,7 +49,7 @@ export function SpeechInputRecordButton() {
     backgroundColor: interpolateColor(
       colorProgress.value,
       [0, 1, 2],
-      [Colors.white, Colors.gray[800], Colors.gray[200]]
+      [Colors.white, Colors.white, Colors.gray[200]]
     ),
   }));
 

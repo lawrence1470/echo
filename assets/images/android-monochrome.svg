@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="432" height="432" viewBox="0 0 432 432" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <!-- Monochrome version - just the ring and core outline -->
+
+  <!-- Main ring -->
+  <circle cx="216" cy="216" r="160" stroke="#FFFFFF" stroke-width="12" fill="none"/>
+
+  <!-- Inner cells - simplified as dots -->
+  <circle cx="180" cy="185" r="20" fill="#FFFFFF" opacity="0.6"/>
+  <circle cx="250" cy="175" r="15" fill="#FFFFFF" opacity="0.5"/>
+  <circle cx="260" cy="225" r="12" fill="#FFFFFF" opacity="0.4"/>
+  <circle cx="205" cy="255" r="17" fill="#FFFFFF" opacity="0.5"/>
+  <circle cx="165" cy="235" r="10" fill="#FFFFFF" opacity="0.4"/>
+
+  <!-- Central core -->
+  <circle cx="216" cy="216" r="30" fill="#FFFFFF"/>
+  <circle cx="216" cy="216" r="15" fill="#FFFFFF"/>
+</svg>

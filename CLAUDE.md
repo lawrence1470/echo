@@ -100,24 +100,37 @@ Key tables (see `types/database.ts` for full types):
 - `otp_codes` - Email OTP authentication codes
 
 ### Design System
-Dark theme defined in `constants/theme.ts`:
+**MONOCHROME** - Pure grayscale light theme defined in `constants/theme.ts`:
+
+**Colors (light to dark):**
+- **bright-snow**: `#F8F9FA` - backgrounds
+- **platinum**: `#E9ECEF` - cards, surfaces
+- **alabaster-grey**: `#DEE2E6` - borders, dividers
+- **pale-slate**: `#CED4DA` - disabled states
+- **pale-slate-2**: `#ADB5BD` - placeholder text
+- **slate-grey**: `#6C757D` - muted text, mid-tone
+- **iron-grey**: `#495057` - secondary text
+- **gunmetal**: `#343A40` - body text, interactive
+- **carbon-black**: `#212529` - headlines, emphasis
+
+**Typography:**
 - **Header Font**: Exo 2 (Medium, Semibold, Bold) - sci-fi aesthetic for titles
 - **Body Font**: Space Grotesk (Regular, Medium, Semibold, Bold) - readable body text
 - **Mono Font**: Space Mono (Regular, Bold) - terminal/code aesthetic
-- **Background**: Black (`#000000`)
-- **Cards**: Gray 50 (`#171717`)
-- **Text**: Gray 800 (`#E5E5E5`)
 
-**Font Usage:**
+**Usage:**
 ```typescript
-// Headers (Exo 2) - for titles, prompts, main headings
-fontFamily: Typography.header.bold
+// Colors
+import { Colors, Brand } from '@/constants/theme';
+Brand.background    // #F8F9FA bright snow
+Brand.accent        // #343A40 gunmetal
+Colors.gray[800]    // carbon black - headlines
+Colors.mono.slate   // #6C757D - mid-tone anchor
 
-// Body (Space Grotesk) - for descriptions, labels, content
-fontFamily: Typography.family.regular
-
-// Mono (Space Mono) - for code, terminal, encrypted text
-fontFamily: Typography.mono.regular
+// Fonts
+fontFamily: Typography.header.bold   // Exo 2 - titles
+fontFamily: Typography.family.regular // Space Grotesk - body
+fontFamily: Typography.mono.regular   // Space Mono - code
 ```
 
 Exports: `Colors`, `Brand`, `Typography`, `Spacing`, `BorderRadius`, `Shadows`

@@ -1,8 +1,8 @@
 import React from 'react';
-import { StyleSheet } from 'react-native';
+import { View, StyleSheet } from 'react-native';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import ShimmeringText from './ShimmeringText';
-import { Colors, Typography } from '@/constants/theme';
+import { Colors, Typography, Spacing } from '@/constants/theme';
 
 export type OrbStage = 'idle' | 'transcribing' | 'thinking' | 'complete';
 
@@ -13,14 +13,15 @@ interface OrbResponseLoaderProps {
 
 const STAGE_LABELS: Record<OrbStage, string> = {
   idle: '',
-  transcribing: 'Transcribing...',
-  thinking: 'Orb is thinking...',
+  transcribing: 'Listening...',
+  thinking: 'Processing...',
   complete: '',
 };
 
 /**
  * OrbResponseLoader - Shows loading states with shimmering text effect.
- * Displays "Transcribing..." or "Orb is thinking..." with animated shimmer.
+ * Displays "Listening..." or "Processing..." with animated shimmer.
+ * Uses the NOIR design system with warm monochrome colors.
  */
 export default function OrbResponseLoader({ stage }: OrbResponseLoaderProps) {
   const isLoading = stage === 'transcribing' || stage === 'thinking';
@@ -34,16 +35,19 @@ export default function OrbResponseLoader({ stage }: OrbResponseLoaderProps) {
   return (
     <Animated.View
       style={styles.container}
-      entering={FadeIn.duration(200)}
-      exiting={FadeOut.duration(150)}
+      entering={FadeIn.duration(300)}
+      exiting={FadeOut.duration(200)}
     >
-      <ShimmeringText
-        text={label}
-        fontSize={Typography.size.base}
-        color={Colors.gray[500]}
-        shimmerColor="#FFFFFF"
-        duration={1200}
-      />
+      <View style={styles.labelContainer}>
+        <ShimmeringText
+          text={label}
+          fontSize={Typography.size.sm}
+          color={Colors.mono.ash}
+          shimmerColor={Colors.mono.charcoal}
+          duration={1600}
+          fontWeight="medium"
+        />
+      </View>
     </Animated.View>
   );
 }
@@ -52,6 +56,15 @@ const styles = StyleSheet.create({
   container: {
     alignItems: 'center',
     justifyContent: 'center',
-    minHeight: 40,
+    minHeight: 32,
+    paddingVertical: Spacing.xs,
+  },
+  labelContainer: {
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.xs,
+    borderRadius: 12,
+    backgroundColor: Colors.mono.warmWhite,
+    borderWidth: 1,
+    borderColor: Colors.mono.sand,
   },
 });

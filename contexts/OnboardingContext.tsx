@@ -4,12 +4,24 @@ import { STORAGE_KEYS } from '@/constants/storage';
 import { GoalKey, JOURNALING_GOALS } from '@/types/database';
 import { supabase } from '@/lib/supabase';
 
+export type PersonalityType = 'goggins' | 'therapist' | 'coach' | 'friend' | 'stoic';
+
 interface OnboardingContextType {
   isFirstTime: boolean | null;
   isLoading: boolean;
+  // Goal
   selectedGoal: GoalKey | null;
   setSelectedGoal: (goal: GoalKey) => void;
   saveGoalToSupabase: () => Promise<boolean>;
+  // Profile
+  userName: string;
+  setUserName: (name: string) => void;
+  focusArea: string;
+  setFocusArea: (area: string) => void;
+  personality: PersonalityType;
+  setPersonality: (type: PersonalityType) => void;
+  saveProfileToSupabase: () => Promise<boolean>;
+  // Actions
   markOnboardingComplete: () => Promise<void>;
   resetOnboarding: () => Promise<void>;
 }
@@ -20,6 +32,13 @@ const OnboardingContext = createContext<OnboardingContextType>({
   selectedGoal: null,
   setSelectedGoal: () => {},
   saveGoalToSupabase: async () => false,
+  userName: '',
+  setUserName: () => {},
+  focusArea: '',
+  setFocusArea: () => {},
+  personality: 'coach',
+  setPersonality: () => {},
+  saveProfileToSupabase: async () => false,
   markOnboardingComplete: async () => {},
   resetOnboarding: async () => {},
 });
@@ -28,6 +47,11 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
   const [isFirstTime, setIsFirstTime] = useState<boolean | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [selectedGoal, setSelectedGoal] = useState<GoalKey | null>(null);
+
+  // Profile fields for accountability system
+  const [userName, setUserName] = useState('');
+  const [focusArea, setFocusArea] = useState('');
+  const [personality, setPersonality] = useState<PersonalityType>('coach');
 
   useEffect(() => {
     const checkOnboardingStatus = async () => {
@@ -84,6 +108,40 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
     }
   }, [selectedGoal]);
 
+  const saveProfileToSupabase = useCallback(async (): Promise<boolean> => {
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) {
+        console.error('[OnboardingContext] No authenticated user');
+        return false;
+      }
+
+      const { error } = await supabase
+        .from('user_profiles')
+        .upsert({
+          user_id: user.id,
+          name: userName.trim() || null,
+          focus_area: focusArea.trim() || null,
+          personality,
+          current_phase: 'learning',
+          onboarding_completed_at: new Date().toISOString(),
+        }, {
+          onConflict: 'user_id',
+        });
+
+      if (error) {
+        console.error('[OnboardingContext] Error saving profile:', error);
+        return false;
+      }
+
+      console.log('[OnboardingContext] Profile saved successfully:', { userName, focusArea, personality });
+      return true;
+    } catch (error) {
+      console.error('[OnboardingContext] Error saving profile:', error);
+      return false;
+    }
+  }, [userName, focusArea, personality]);
+
   const markOnboardingComplete = useCallback(async () => {
     try {
       await AsyncStorage.setItem(STORAGE_KEYS.HAS_COMPLETED_ONBOARDING, 'true');
@@ -99,6 +157,9 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
       await AsyncStorage.removeItem(STORAGE_KEYS.HAS_COMPLETED_ONBOARDING);
       setIsFirstTime(true);
       setSelectedGoal(null);
+      setUserName('');
+      setFocusArea('');
+      setPersonality('coach');
       console.log('[OnboardingContext] Reset onboarding, isFirstTime now true');
     } catch (error) {
       console.error('[OnboardingContext] Error resetting:', error);
@@ -112,6 +173,13 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
       selectedGoal,
       setSelectedGoal,
       saveGoalToSupabase,
+      userName,
+      setUserName,
+      focusArea,
+      setFocusArea,
+      personality,
+      setPersonality,
+      saveProfileToSupabase,
       markOnboardingComplete,
       resetOnboarding,
     }}>
