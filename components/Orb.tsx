@@ -101,83 +101,86 @@ vec4 main(vec2 fragCoord) {
   // 8 cells with varied sizes and organic movement
   // Each cell has unique movement pattern
 
-  // Voice reactivity factors
-  float sizeBoost = 1.0 + uIntensity * 0.8;        // Cells grow with voice
-  float speedBoost = 1.0 + uIntensity * 2.0;       // Movement speeds up
-  float pulseBoost = 1.0 + uIntensity * 1.5;       // Pulsing intensifies
-  float spreadBoost = 1.0 + uIntensity * 0.4;      // Cells spread outward
+  // Voice reactivity - SIZE and GLOW only, NOT speed (prevents spazzing)
+  // Following same pattern as core: steady rhythm, reactive size/brightness
+  float sizeBoost = 1.0 + uIntensity * 0.5;        // Cells grow with voice
+  float spreadBoost = 1.0 + uIntensity * 0.3;      // Cells spread outward slightly
+  float glowBoost = 1.0 + uIntensity * 0.4;        // Cells glow brighter
 
   // Cell 1 - Large, slow drifter
-  float pulse1 = 1.0 + sin(uTime * 0.8 * speedBoost) * 0.15 * pulseBoost;
+  float pulse1 = 1.0 + sin(uTime * 0.8) * 0.15;
   vec2 pos1 = vec2(
-    sin(uTime * 0.12 * speedBoost) * 0.15 * spreadBoost,
-    cos(uTime * 0.1 * speedBoost) * 0.12 * spreadBoost
+    sin(uTime * 0.12) * 0.15 * spreadBoost,
+    cos(uTime * 0.1) * 0.12 * spreadBoost
   );
   cellField += metaball(uv, pos1, 0.08 * pulse1 * sizeBoost, 2.0);
 
   // Cell 2 - Medium, orbiting
-  float pulse2 = 1.0 + sin(uTime * 1.1 * speedBoost + 1.0) * 0.12 * pulseBoost;
+  float pulse2 = 1.0 + sin(uTime * 1.1 + 1.0) * 0.12;
   vec2 pos2 = vec2(
-    cos(uTime * 0.15 * speedBoost + 0.5) * 0.22 * spreadBoost,
-    sin(uTime * 0.13 * speedBoost + 0.5) * 0.18 * spreadBoost
+    cos(uTime * 0.15 + 0.5) * 0.22 * spreadBoost,
+    sin(uTime * 0.13 + 0.5) * 0.18 * spreadBoost
   );
   cellField += metaball(uv, pos2, 0.065 * pulse2 * sizeBoost, 2.2);
 
   // Cell 3 - Small, faster
-  float pulse3 = 1.0 + sin(uTime * 1.4 * speedBoost + 2.0) * 0.1 * pulseBoost;
+  float pulse3 = 1.0 + sin(uTime * 1.4 + 2.0) * 0.1;
   vec2 pos3 = vec2(
-    sin(uTime * 0.2 * speedBoost + 2.0) * 0.25 * spreadBoost,
-    cos(uTime * 0.18 * speedBoost + 1.5) * 0.2 * spreadBoost
+    sin(uTime * 0.2 + 2.0) * 0.25 * spreadBoost,
+    cos(uTime * 0.18 + 1.5) * 0.2 * spreadBoost
   );
   cellField += metaball(uv, pos3, 0.045 * pulse3 * sizeBoost, 2.5);
 
   // Cell 4 - Medium, figure-8 pattern
-  float pulse4 = 1.0 + sin(uTime * 0.9 * speedBoost + 3.0) * 0.13 * pulseBoost;
+  float pulse4 = 1.0 + sin(uTime * 0.9 + 3.0) * 0.13;
   vec2 pos4 = vec2(
-    sin(uTime * 0.14 * speedBoost) * cos(uTime * 0.07 * speedBoost) * 0.28 * spreadBoost,
-    cos(uTime * 0.11 * speedBoost) * 0.15 * spreadBoost
+    sin(uTime * 0.14) * cos(uTime * 0.07) * 0.28 * spreadBoost,
+    cos(uTime * 0.11) * 0.15 * spreadBoost
   );
   cellField += metaball(uv, pos4, 0.055 * pulse4 * sizeBoost, 2.3);
 
   // Cell 5 - Tiny, quick
-  float pulse5 = 1.0 + sin(uTime * 1.8 * speedBoost + 4.0) * 0.08 * pulseBoost;
+  float pulse5 = 1.0 + sin(uTime * 1.8 + 4.0) * 0.08;
   vec2 pos5 = vec2(
-    cos(uTime * 0.25 * speedBoost + 3.0) * 0.18 * spreadBoost,
-    sin(uTime * 0.22 * speedBoost + 2.5) * 0.22 * spreadBoost
+    cos(uTime * 0.25 + 3.0) * 0.18 * spreadBoost,
+    sin(uTime * 0.22 + 2.5) * 0.22 * spreadBoost
   );
   cellField += metaball(uv, pos5, 0.035 * pulse5 * sizeBoost, 2.8);
 
   // Cell 6 - Large, slow breathing
-  float pulse6 = 1.0 + sin(uTime * 0.6 * speedBoost + 5.0) * 0.18 * pulseBoost;
+  float pulse6 = 1.0 + sin(uTime * 0.6 + 5.0) * 0.18;
   vec2 pos6 = vec2(
-    cos(uTime * 0.08 * speedBoost + 4.0) * 0.12 * spreadBoost,
-    sin(uTime * 0.09 * speedBoost + 3.5) * 0.2 * spreadBoost
+    cos(uTime * 0.08 + 4.0) * 0.12 * spreadBoost,
+    sin(uTime * 0.09 + 3.5) * 0.2 * spreadBoost
   );
   cellField += metaball(uv, pos6, 0.07 * pulse6 * sizeBoost, 2.1);
 
-  // Cell 7 - Medium, erratic
-  float pulse7 = 1.0 + sin(uTime * 1.2 * speedBoost + 6.0) * 0.1 * pulseBoost;
+  // Cell 7 - Medium, wandering
+  float pulse7 = 1.0 + sin(uTime * 1.2 + 6.0) * 0.1;
   vec2 pos7 = vec2(
-    sin(uTime * 0.17 * speedBoost + 1.0) * 0.2 * spreadBoost + cos(uTime * 0.3 * speedBoost) * 0.05,
-    cos(uTime * 0.14 * speedBoost + 2.0) * 0.16 * spreadBoost
+    sin(uTime * 0.17 + 1.0) * 0.2 * spreadBoost + cos(uTime * 0.3) * 0.05,
+    cos(uTime * 0.14 + 2.0) * 0.16 * spreadBoost
   );
   cellField += metaball(uv, pos7, 0.05 * pulse7 * sizeBoost, 2.4);
 
   // Cell 8 - Tiny nucleus
-  float pulse8 = 1.0 + sin(uTime * 2.0 * speedBoost) * 0.05 * pulseBoost;
+  float pulse8 = 1.0 + sin(uTime * 2.0) * 0.05;
   vec2 pos8 = vec2(
-    sin(uTime * 0.05 * speedBoost) * 0.03,
-    cos(uTime * 0.06 * speedBoost) * 0.03
+    sin(uTime * 0.05) * 0.03,
+    cos(uTime * 0.06) * 0.03
   );
   cellField += metaball(uv, pos8, 0.04 * pulse8 * sizeBoost, 1.8);
 
   // Threshold the metaball field for cell-like appearance
-  float cellThreshold = 0.45 + uIntensity * 0.1;
+  float cellThreshold = 0.45;  // Constant threshold for smooth transitions
   float cells = smoothstep(cellThreshold - 0.15, cellThreshold + 0.1, cellField);
 
   // Add subtle internal membrane texture
   float membrane = fbm(uv * 8.0 + uTime * 0.2, 3);
   cells *= 0.85 + membrane * 0.15;
+
+  // Apply glow boost - cells brighten with voice
+  cells *= glowBoost;
 
   // === INTENSE CORE - The Watching Center ===
   // Subtle drift when idle, locks on when recording
@@ -217,39 +220,42 @@ vec4 main(vec2 fragCoord) {
   float breathe = sin(uTime * 1.5) * 0.015 * idleFactor;
   float recordingBoost = uIsRecording * 0.03;
 
-  // === RING CALCULATIONS ===
+  // === MAIN RING WITH GRADIENT ===
   float baseRadius = 0.52 + breathe + recordingBoost + uIntensity * 0.04;
-  float ringThickness = 0.014 + uIntensity * 0.012;
+  float thickness = 0.022;
 
-  // Multi-layer rings
-  float mainRing = calculateRing(uv, baseRadius, ringThickness, time, angle, uIntensity);
-  float innerGhost = calculateRing(uv, baseRadius - 0.04, ringThickness * 0.7, time * 0.8, angle, uIntensity * 0.5) * 0.25;
-  float outerGhost = calculateRing(uv, baseRadius + 0.035, ringThickness * 0.6, time * 1.2, angle, uIntensity * 0.7) * 0.2;
+  // Minimal distortion - clean look
+  float noiseA = circularNoise(angle, 2.0, time * 0.4, 5);
+  float distort = noiseA * 0.012;
 
-  // Glow calculations
-  float slowNoise = circularNoise(angle, 2.0, time * 0.4, 5);
-  float medNoise = circularNoise(angle * 2.0, 1.5, time * 0.6 + 5.0, 4);
-  float angularNoise = slowNoise * 0.7 + medNoise * 0.3;
-  float distortion = angularNoise * (0.06 + uIntensity * 0.1);
-  float distortedRadius = baseRadius + distortion;
-  float dist = abs(radius - distortedRadius);
+  float ring1Radius = baseRadius + distort;
+  float mainRing = smoothstep(thickness, thickness * 0.3, abs(radius - ring1Radius));
 
-  // Layered glow
-  float glow1 = pow(smoothstep(0.15, 0.0, dist), 1.5) * 0.4;
-  float glow2 = pow(smoothstep(0.3, 0.0, dist), 2.0) * 0.2;
-  float glow3 = pow(smoothstep(0.5, 0.0, dist), 2.5) * 0.1;
-  float ambientGlow = pow(smoothstep(0.8, 0.2, dist), 3.0) * 0.05;
+  // Gradient around circumference - dark at top, lighter at bottom
+  float gradientAngle = (angle + PI) / (2.0 * PI);  // 0-1 around circle
+  float ringGradient = 0.08 + gradientAngle * 0.25;  // Dark to lighter
 
-  // Combine rings
-  float combinedRings = mainRing + innerGhost + outerGhost;
-  float totalAlpha = combinedRings + glow1 + glow2 + glow3 + ambientGlow;
+  // Single clean ring
+  float combinedRings = mainRing;
+  float ringDarkness = ringGradient;
+
+
+  // Glow uses ring1's distortion for consistency
+  float glowDist = abs(radius - ring1Radius);
+
+  // Tighter glow - sharp falloff
+  float glow1 = pow(smoothstep(0.06, 0.0, glowDist), 2.0) * 0.3;
+  float glow2 = pow(smoothstep(0.12, 0.0, glowDist), 2.5) * 0.15;
+
+  // Total alpha from rings and glow
+  float totalAlpha = combinedRings + glow1 + glow2;
 
   // Voice reactivity
-  float pulse = 1.0 + uIntensity * 0.5;
-  totalAlpha *= pulse;
+  float voicePulse = 1.0 + uIntensity * 0.5;
+  totalAlpha *= voicePulse;
 
   // === CENTER FILL WITH CELLS ===
-  float innerRadius = distortedRadius - ringThickness * 2.0;
+  float innerRadius = ring1Radius - thickness * 2.0;
   float centerMask = smoothstep(innerRadius + 0.05, innerRadius - 0.2, radius);
 
   // Bioluminescent glow from cells
@@ -265,24 +271,39 @@ vec4 main(vec2 fragCoord) {
   // Add intense core to alpha - makes it prominent
   totalAlpha += coreEffect * centerMask;
 
-  // === COLOR GRADIENT ===
-  vec3 darkColor = vec3(0.55);   // Darker gray for depth
-  vec3 midColor = vec3(0.78);    // Medium gray
-  vec3 lightColor = vec3(0.95);  // Near white for highlights
+  // === COLOR GRADIENT - NOIR WARM MONOCHROME ===
+  // Deep blacks + warm stone grays - sophisticated, premium look
+  vec3 darkColor = vec3(0.039, 0.039, 0.039);   // void #0A0A0A - true black
+  vec3 midColor = vec3(0.541, 0.525, 0.502);    // ash #8A8680 - warm mid gray
+  vec3 lightColor = vec3(0.961, 0.953, 0.941);  // warmWhite #F5F3F0 - creamy white
 
-  // Recording tint
-  vec3 recordingTint = vec3(0.96, 0.98, 1.0) * uIsRecording + vec3(1.0) * (1.0 - uIsRecording);
+  // Recording tint - subtle warm shift
+  vec3 recordingTint = vec3(0.98, 0.97, 0.95) * uIsRecording + vec3(1.0) * (1.0 - uIsRecording);
 
-  // Create grayscale from effects
-  float grayscale = 0.4;
-  grayscale += (1.0 - radius) * 0.25;           // Brighter toward center
-  grayscale += cells * 0.35;                     // Cells are brighter
-  grayscale += cellEdgeGlow * 0.2;              // Cell edges glow
-  grayscale += (glow1 + glow2) * 0.12;          // Ring glow
-  grayscale -= combinedRings * 0.08;            // Ring slightly darker
-  grayscale += uIntensity * 0.12;               // Voice brightens
-  grayscale += coreEffect * 0.4;                // Core is brightest - draws the eye
-  grayscale += coreInner * 0.25;                // Inner core extra bright
+  // Create grayscale from effects - NOIR palette favors contrast
+  float grayscale = 0.25;                         // Deeper base for void blacks
+  grayscale += (1.0 - radius) * 0.25;             // Brighter toward center
+
+  // VARIATION C: Layer separation - distinct ring vs cells vs core
+  // Layer 1: Rings - varied darkness based on which ring
+  grayscale -= combinedRings * (0.4 - ringDarkness * 0.5);  // Rings with varied darkness
+  grayscale += (glow1 + glow2) * 0.08;                       // Subtle ring glow
+
+  // Layer 2: Cells - mid-tone, organic movement
+  grayscale += cells * 0.3;                       // Cells are mid-bright
+  grayscale += cellEdgeGlow * 0.15;               // Cell edges have subtle glow
+
+  // Layer 3: Core - brightest, intense focal point against void
+  grayscale += coreEffect * 0.6;                  // Core stands out more with deeper darks
+  grayscale += coreInner * 0.45;                  // Inner core burns bright - warm white
+
+  // Voice adds brightness across all layers
+  grayscale += uIntensity * 0.1;
+
+  // VARIATION B: Edge vignette - darker perimeter draws eye to center
+  float vignette = smoothstep(0.6, 0.2, radius);  // Dark falloff at edges
+  grayscale *= 0.7 + vignette * 0.3;              // Apply vignette darkening
+
   grayscale = clamp(grayscale, 0.0, 1.0);
 
   // Apply 3-color ramp
