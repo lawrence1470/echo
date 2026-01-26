@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="1024" height="1024" viewBox="0 0 1024 1024" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <!-- Background - deep noir -->
+  <rect width="1024" height="1024" fill="#0A0A0A"/>
+
+  <defs>
+    <!-- Gradient for sound waves - warm monochrome -->
+    <linearGradient id="waveGradient" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F5F3F0" stop-opacity="0.9"/>
+      <stop offset="50%" stop-color="#8A8680" stop-opacity="0.6"/>
+      <stop offset="100%" stop-color="#5A5855" stop-opacity="0.3"/>
+    </linearGradient>
+
+    <!-- Inner glow for the "voice" element -->
+    <radialGradient id="voiceGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#F5F3F0" stop-opacity="1"/>
+      <stop offset="40%" stop-color="#D5D3D0" stop-opacity="0.7"/>
+      <stop offset="70%" stop-color="#8A8680" stop-opacity="0.3"/>
+      <stop offset="100%" stop-color="#0A0A0A" stop-opacity="0"/>
+    </radialGradient>
+
+    <!-- Subtle ambient glow -->
+    <radialGradient id="ambientGlow" cx="50%" cy="50%" r="60%">
+      <stop offset="0%" stop-color="#8A8680" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#0A0A0A" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <!-- Ambient background glow -->
+  <circle cx="512" cy="512" r="450" fill="url(#ambientGlow)"/>
+
+  <!-- Echo waves - concentric arcs representing sound/reflection -->
+  <!-- Outer wave (faintest) -->
+  <path
+    d="M 280 512 A 232 232 0 0 1 512 280"
+    stroke="#5A5855"
+    stroke-width="24"
+    stroke-linecap="round"
+    fill="none"
+    opacity="0.35"/>
+  <path
+    d="M 744 512 A 232 232 0 0 1 512 744"
+    stroke="#5A5855"
+    stroke-width="24"
+    stroke-linecap="round"
+    fill="none"
+    opacity="0.35"/>
+
+  <!-- Middle wave -->
+  <path
+    d="M 340 512 A 172 172 0 0 1 512 340"
+    stroke="#8A8680"
+    stroke-width="28"
+    stroke-linecap="round"
+    fill="none"
+    opacity="0.55"/>
+  <path
+    d="M 684 512 A 172 172 0 0 1 512 684"
+    stroke="#8A8680"
+    stroke-width="28"
+    stroke-linecap="round"
+    fill="none"
+    opacity="0.55"/>
+
+  <!-- Inner wave (brightest) -->
+  <path
+    d="M 400 512 A 112 112 0 0 1 512 400"
+    stroke="#C5C3C0"
+    stroke-width="32"
+    stroke-linecap="round"
+    fill="none"
+    opacity="0.8"/>
+  <path
+    d="M 624 512 A 112 112 0 0 1 512 624"
+    stroke="#C5C3C0"
+    stroke-width="32"
+    stroke-linecap="round"
+    fill="none"
+    opacity="0.8"/>
+
+  <!-- Center core - the voice/speaker origin -->
+  <circle cx="512" cy="512" r="55" fill="url(#voiceGlow)"/>
+  <circle cx="512" cy="512" r="35" fill="#F5F3F0" opacity="0.95"/>
+  <circle cx="512" cy="512" r="18" fill="#FFFFFF"/>
+
+</svg>

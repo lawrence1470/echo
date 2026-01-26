@@ -325,6 +325,27 @@ export default function RecordScreen() {
 
       console.log('✅ Entry saved with ID:', insertedEntry.id);
 
+      // Generate embedding for semantic search in background (don't await)
+      fetch(`${SUPABASE_URL}/functions/v1/generate-embedding`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${session.access_token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          text: textToSave,
+          entryId: insertedEntry.id,
+        }),
+      }).then(res => res.json())
+        .then(data => console.log('🔍 Embedding generated:', data.success))
+        .catch(err => {
+          console.log('⚠️ Embedding generation failed:', err);
+          Sentry.captureException(err, {
+            tags: { feature: 'search', action: 'generate_embedding' },
+            level: 'warning',
+          });
+        });
+
       // Calculate streak after saving
       const streak = await calculateStreak(session.user.id);
       console.log('🔥 Current streak:', streak);

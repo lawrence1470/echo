@@ -165,14 +165,15 @@ export function FreeFlowCard({ onPress }: FreeFlowCardProps) {
       onPress={handlePress}
     >
       <View style={styles.freeFlowIcon}>
-        <Ionicons name="mic" size={28} color={Brand.text} />
+        <Ionicons name="mic" size={24} color={Colors.gray[50]} />
       </View>
       <View style={styles.freeFlowContent}>
         <Text style={styles.freeFlowTitle}>Free Flow</Text>
         <Text style={styles.freeFlowDescription}>
-          Just talk about whatever's on your mind. No guidance.
+          Speak freely, no prompts
         </Text>
       </View>
+      <Ionicons name="chevron-forward" size={20} color={Colors.gray[400]} />
     </AnimatedPressable>
   );
 }
@@ -294,21 +295,18 @@ const styles = StyleSheet.create({
   freeFlowCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Colors.gray[100],
+    backgroundColor: Brand.card,
     borderRadius: BorderRadius.lg,
     borderWidth: 1,
-    borderColor: Colors.gray[200],
-    borderStyle: 'dashed',
+    borderColor: Brand.border,
     padding: Spacing.md,
     marginTop: Spacing.md,
   },
   freeFlowIcon: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: Brand.card,
-    borderWidth: 1,
-    borderColor: Brand.border,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: Brand.accent,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: Spacing.md,
@@ -317,8 +315,8 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   freeFlowTitle: {
-    fontFamily: Typography.header.semibold,
-    fontSize: Typography.size.lg,
+    fontFamily: Typography.family.semibold,
+    fontSize: Typography.size.base,
     color: Brand.text,
     marginBottom: 2,
   },
@@ -326,6 +324,5 @@ const styles = StyleSheet.create({
     fontFamily: Typography.family.regular,
     fontSize: Typography.size.sm,
     color: Brand.textMuted,
-    lineHeight: Typography.size.sm * Typography.leading.normal,
   },
 });

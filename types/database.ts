@@ -824,34 +824,3 @@ export const Constants = {
     Enums: {},
   },
 } as const
-
-// Journaling Goals
-export type GoalKey = 'quick' | 'focused' | 'deep';
-
-export interface JournalingGoal {
-  name: string;
-  tagline: string;
-  minutesPerSession: number;
-  entriesPerWeek: number;
-}
-
-export const JOURNALING_GOALS: Record<GoalKey, JournalingGoal> = {
-  quick: {
-    name: 'Quick Check-in',
-    tagline: 'Brief daily reflections',
-    minutesPerSession: 2,
-    entriesPerWeek: 5,
-  },
-  focused: {
-    name: 'Focused Reflection',
-    tagline: 'Deeper weekly insights',
-    minutesPerSession: 5,
-    entriesPerWeek: 3,
-  },
-  deep: {
-    name: 'Deep Dive',
-    tagline: 'Thorough self-exploration',
-    minutesPerSession: 10,
-    entriesPerWeek: 2,
-  },
-};

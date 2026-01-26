@@ -25,7 +25,8 @@ import { Brand, Typography, Spacing, BorderRadius, Colors } from '@/constants/th
 import { supabase } from '@/lib/supabase';
 import { Sentry } from '@/lib/sentry';
 import { useFocusEffect } from '@react-navigation/native';
-import Orb from '@/components/Orb';
+import MiniOrb from '@/components/MiniOrb';
+import QuickActionSheet from '@/components/QuickActionSheet';
 import LivingBorder from '@/components/LivingBorder';
 import ShimmeringText from '@/components/ShimmeringText';
 import Svg, { Circle } from 'react-native-svg';
@@ -669,7 +670,7 @@ function EntryCard({ entry, index, scrollY, onPress, goalMinutes }: EntryCardPro
       onPress={handlePress}
       style={[styles.card, animatedStyle]}
     >
-      {/* Goal progress ring - top right corner */}
+      {/* Progress ring - top right corner */}
       {goalProgress !== null && (
         <View style={styles.goalProgress}>
           <ProgressRing
@@ -690,7 +691,7 @@ function EntryCard({ entry, index, scrollY, onPress, goalMinutes }: EntryCardPro
       {/* Top row: date + emotions */}
       <View style={styles.topRow}>
         <Text style={styles.dateText}>{relativeTime}</Text>
-        <Text style={styles.emotionsText}>{emotionsDisplay}</Text>
+        <Text style={styles.emotionsText} numberOfLines={1}>{emotionsDisplay}</Text>
       </View>
 
       {/* Title */}
@@ -728,6 +729,25 @@ export default function EntriesScreen() {
   // Time filter state
   const [timeFilter, setTimeFilter] = useState<TimeFilter>('week');
   const [selectedPeriodIndex, setSelectedPeriodIndex] = useState(0);
+
+  // Quick action sheet state
+  const [showQuickActions, setShowQuickActions] = useState(false);
+
+  // Quick actions configuration
+  const quickActions = useMemo(() => [
+    {
+      id: 'search',
+      label: 'Search Entries',
+      icon: 'search' as const,
+      onPress: () => router.push('/search'),
+    },
+    {
+      id: 'settings',
+      label: 'Settings',
+      icon: 'settings-outline' as const,
+      onPress: () => router.push('/settings'),
+    },
+  ], [router]);
 
   // Insight cache to avoid duplicate API calls
   const [insightCache, setInsightCache] = useState<Record<string, string>>({});
@@ -929,19 +949,14 @@ export default function EntriesScreen() {
               </View>
             )}
           </View>
-          {/* Orb button - tappable with proper touch target */}
-          <TouchableOpacity
-            onPress={() => {
-              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-              router.push('/settings');
-            }}
-            activeOpacity={0.8}
-            style={styles.headerOrbButton}
-          >
-            <View style={styles.headerOrbContainer}>
-              <Orb size={48} intensity={orbIntensity} />
-            </View>
-          </TouchableOpacity>
+        </View>
+        {/* MiniOrb - absolute positioned top right */}
+        <View style={styles.miniOrbContainer}>
+          <MiniOrb
+            size={64}
+            onPress={() => setShowQuickActions(true)}
+            animated={true}
+          />
         </View>
         {/* Time filter in header */}
         {entries.length > 0 && (
@@ -1008,6 +1023,13 @@ export default function EntriesScreen() {
           ))}
         </Animated.ScrollView>
       )}
+
+      {/* Quick Action Sheet */}
+      <QuickActionSheet
+        visible={showQuickActions}
+        onClose={() => setShowQuickActions(false)}
+        actions={quickActions}
+      />
     </SafeAreaView>
   );
 }
@@ -1022,6 +1044,7 @@ const styles = StyleSheet.create({
     backgroundColor: Brand.background,
   },
   header: {
+    position: 'relative',
     paddingHorizontal: Spacing.lg,
     paddingTop: Spacing.sm,
     paddingBottom: Spacing.sm,
@@ -1031,6 +1054,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'flex-start',
     justifyContent: 'space-between',
+  },
+  miniOrbContainer: {
+    position: 'absolute',
+    top: Spacing.xs,
+    right: Spacing.md,
+    zIndex: 20,
   },
   headerLeft: {
     flex: 1,
@@ -1048,25 +1077,6 @@ const styles = StyleSheet.create({
     fontFamily: Typography.family.semibold,
     fontSize: Typography.size.lg,
     color: Brand.textMuted,
-  },
-  headerOrbButton: {
-    // 44x44pt minimum touch target (Apple HIG)
-    minWidth: 56,
-    minHeight: 56,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: -4,
-    marginRight: -4,
-  },
-  headerOrbContainer: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: Colors.gray[100],
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: Colors.gray[200],
   },
   filterContainer: {
     marginTop: Spacing.md,
@@ -1212,7 +1222,7 @@ const styles = StyleSheet.create({
   topRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    gap: 6,
   },
   dateText: {
     fontFamily: Typography.family.medium,
@@ -1224,8 +1234,7 @@ const styles = StyleSheet.create({
     fontFamily: Typography.family.regular,
     fontSize: Typography.size.xs,
     color: Brand.textMuted,
-    maxWidth: '50%',
-    textAlign: 'right',
+    flex: 1,
   },
   cardTitle: {
     fontFamily: Typography.family.semibold,

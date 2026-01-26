@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="1024" height="1024" viewBox="0 0 1024 1024" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <!-- Monochrome version for Android themed icons -->
+
+  <!-- Single elegant arc - the echo -->
+  <path
+    d="M 300 512 A 212 212 0 0 1 512 300"
+    stroke="#FFFFFF"
+    stroke-width="40"
+    stroke-linecap="round"
+    fill="none"
+  />
+
+  <!-- Reflected arc -->
+  <path
+    d="M 724 512 A 212 212 0 0 1 512 724"
+    stroke="#FFFFFF"
+    stroke-width="40"
+    stroke-linecap="round"
+    fill="none"
+    opacity="0.6"
+  />
+
+  <!-- Central dot - voice origin -->
+  <circle cx="512" cy="512" r="45" fill="#FFFFFF"/>
+</svg>

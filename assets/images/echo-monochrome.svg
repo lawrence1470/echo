@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="432" height="432" viewBox="0 0 432 432" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <!-- Monochrome version - white silhouette for Android themed icons -->
+
+  <!-- Echo waves - concentric arcs -->
+  <!-- Outer wave -->
+  <path
+    d="M 118 216 A 98 98 0 0 1 216 118"
+    stroke="#FFFFFF"
+    stroke-width="14"
+    stroke-linecap="round"
+    fill="none"
+    opacity="0.5"/>
+  <path
+    d="M 314 216 A 98 98 0 0 1 216 314"
+    stroke="#FFFFFF"
+    stroke-width="14"
+    stroke-linecap="round"
+    fill="none"
+    opacity="0.5"/>
+
+  <!-- Middle wave -->
+  <path
+    d="M 143 216 A 73 73 0 0 1 216 143"
+    stroke="#FFFFFF"
+    stroke-width="16"
+    stroke-linecap="round"
+    fill="none"
+    opacity="0.7"/>
+  <path
+    d="M 289 216 A 73 73 0 0 1 216 289"
+    stroke="#FFFFFF"
+    stroke-width="16"
+    stroke-linecap="round"
+    fill="none"
+    opacity="0.7"/>
+
+  <!-- Inner wave -->
+  <path
+    d="M 168 216 A 48 48 0 0 1 216 168"
+    stroke="#FFFFFF"
+    stroke-width="18"
+    stroke-linecap="round"
+    fill="none"/>
+  <path
+    d="M 264 216 A 48 48 0 0 1 216 264"
+    stroke="#FFFFFF"
+    stroke-width="18"
+    stroke-linecap="round"
+    fill="none"/>
+
+  <!-- Center dot -->
+  <circle cx="216" cy="216" r="22" fill="#FFFFFF"/>
+
+</svg>

@@ -80,11 +80,6 @@ function SimpleTabBar({ state, navigation }: BottomTabBarProps) {
     router.push('/prompt-selection');
   }, [router]);
 
-  const handleSettingsPress = useCallback(() => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    router.push('/settings');
-  }, [router]);
-
   return (
     <View style={styles.wrapper} pointerEvents="box-none" accessibilityRole="tablist">
       <View style={styles.barContainer}>
@@ -101,13 +96,6 @@ function SimpleTabBar({ state, navigation }: BottomTabBarProps) {
           label="Record"
           isFocused={false}
           onPress={handleRecordPress}
-        />
-        <TabButton
-          icon="settings-outline"
-          iconFilled="settings"
-          label="Settings"
-          isFocused={false}
-          onPress={handleSettingsPress}
         />
         <TabButton
           icon="person-outline"
